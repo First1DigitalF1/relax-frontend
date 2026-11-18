@@ -1,4 +1,13 @@
 import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { HighlightsEditor } from '@/src/components/feature/services/HighlightsEditor';
+import { serviceHighlights } from '@/src/components/feature/services/highlights';
+import {
+  HIGHLIGHT_KINDS,
+  syncServiceHighlights,
+  toDrafts,
+  type HighlightDraft,
+} from '@/src/components/feature/services/syncHighlights';
 import { Button } from '@/src/components/ui/Button';
 import { Input, Textarea } from '@/src/components/ui/Input';
 import { Modal } from '@/src/components/ui/Modal';
@@ -8,7 +17,7 @@ import { useSaveService, useServiceCategories } from '@/src/hooks/useServices';
 import { useToast } from '@/src/hooks/useToast';
 import type { ServiceInput } from '@/src/lib/api';
 import { ApiError } from '@/src/lib/http';
-import type { SpaService } from '@/src/types/domain';
+import type { ServiceHighlight, SpaService } from '@/src/types/domain';
 
 type FieldErrors = Record<string, string>;
 
@@ -47,6 +56,7 @@ function serverFieldErrors(err: unknown): FieldErrors {
 /** Add/edit a service's own fields + category. Add-ons and benefits/includes are managed in later slices. */
 export function ServiceFormModal({ service, onClose }: { service?: SpaService; onClose: () => void }) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const saveService = useSaveService();
   const { data: categories = [] } = useServiceCategories();
   const [form, setForm] = useState({
@@ -68,6 +78,17 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
   });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [dirty, setDirty] = useState(false);
+  // Benefits/includes: the server snapshot (for change detection) and the editable rows.
+  const [originalHighlights] = useState<ServiceHighlight[]>(() => (service ? serviceHighlights(service) : []));
+  const [highlightDrafts, setHighlightDrafts] = useState<HighlightDraft[]>(() => toDrafts(originalHighlights));
+  // Set after a new service is created, so a retry (e.g. after a highlight error) updates it instead of creating twice.
+  const [savedServiceId, setSavedServiceId] = useState<string | undefined>(service?.id);
+  const [saving, setSaving] = useState(false);
+
+  const changeHighlights = (next: HighlightDraft[]) => {
+    setHighlightDrafts(next);
+    setDirty(true);
+  };
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -76,6 +97,7 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return; // no duplicate submissions
     const next: FieldErrors = {};
     const slug = form.slug.trim();
     const duration = form.durationMinutes.trim();
@@ -89,8 +111,16 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
     if (!form.shortDescriptionAr.trim()) next.shortDescriptionAr = REQUIRED;
     if (!form.descriptionAr.trim()) next.descriptionAr = REQUIRED;
     if (!HEX_COLOR.test(form.accentColor.trim())) next.accentColor = COLOR_MSG;
+    for (const d of highlightDrafts) {
+      if (!d.textAr.trim()) next[`${d.key}.textAr`] = REQUIRED;
+      else if (d.textAr.trim().length > 300) next[`${d.key}.textAr`] = 'النص أطول من المسموح (300 حرف)';
+      if (d.textEn.trim().length > 300) next[`${d.key}.textEn`] = 'النص أطول من المسموح (300 حرف)';
+    }
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      if (Object.keys(next).some((k) => k.includes('.text'))) toast.error('راجعي الفوائد ومحتويات التجهيز: النص العربي مطلوب');
+      return;
+    }
 
     const optional = (v: string) => v.trim() || null;
     const input: ServiceInput = {
@@ -111,13 +141,30 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
       accentColor: form.accentColor.trim(),
       ...(form.sortOrder.trim() ? { sortOrder: Number(form.sortOrder.trim()) } : {}),
     };
+    setSaving(true);
+    let serviceSaved = false;
     try {
-      const saved = await saveService.mutateAsync({ id: service?.id, input });
+      const saved = await saveService.mutateAsync({ id: savedServiceId, input });
+      serviceSaved = true;
+      setSavedServiceId(saved.id);
+      await syncServiceHighlights(saved.id, highlightDrafts, originalHighlights, (key, id) =>
+        setHighlightDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, id } : d)))
+      );
+      await queryClient.invalidateQueries({ queryKey: ['services'] });
       toast.success(service ? `تم حفظ تعديلات خدمة ${saved.nameAr}` : `تمت إضافة خدمة ${saved.nameAr}`);
       onClose();
     } catch (err) {
       setErrors(serverFieldErrors(err));
-      toast.error(err instanceof Error ? err.message : 'تعذر حفظ الخدمة');
+      const message = err instanceof Error ? err.message : 'تعذر حفظ الخدمة';
+      if (serviceSaved) {
+        // Service fields were saved; only part of the benefits/includes failed. Saving again retries the rest.
+        void queryClient.invalidateQueries({ queryKey: ['services'] });
+        toast.error('تم حفظ بيانات الخدمة، لكن تعذر حفظ بعض الفوائد أو محتويات التجهيز', message);
+      } else {
+        toast.error(message);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -129,14 +176,14 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
       onClose={onClose}
       size="xl"
       title={service ? `تعديل خدمة ${service.nameAr}` : 'إضافة خدمة جديدة'}
-      subtitle="الإضافات والفوائد ومحتويات التجهيز تُدار لاحقاً، والحقول بالإنجليزية اختيارية"
+      subtitle="الإضافات تُدار لاحقاً، والحقول بالإنجليزية اختيارية ويُعرض العربي عند غيابها"
       hasUnsavedChanges={dirty}
       footer={
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             إلغاء
           </Button>
-          <Button type="submit" form="service-form" variant="primary" loading={saveService.isPending}>
+          <Button type="submit" form="service-form" variant="primary" loading={saving}>
             {service ? 'حفظ التعديلات' : 'إضافة الخدمة'}
           </Button>
         </div>
@@ -253,6 +300,18 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
         <div className="flex flex-col justify-end gap-3 pb-1">
           <Switch checked={form.popular} onChange={(v) => set('popular', v)} label="الأكثر طلباً" />
           <Switch checked={form.active} onChange={(v) => set('active', v)} label="الخدمة مفعّلة ومعروضة في المتجر" />
+        </div>
+        <div className="sm:col-span-2 grid grid-cols-1 gap-4">
+          {HIGHLIGHT_KINDS.map((kind) => (
+            <HighlightsEditor
+              key={kind}
+              kind={kind}
+              drafts={highlightDrafts}
+              onChange={changeHighlights}
+              errors={errors}
+              disabled={saving}
+            />
+          ))}
         </div>
       </form>
     </Modal>

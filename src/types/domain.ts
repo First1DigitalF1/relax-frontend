@@ -110,6 +110,24 @@ export interface SpaService {
   shortDescriptionEn?: string | null;
   descriptionEn?: string | null;
   sortOrder?: number;
+  /**
+   * Real API only (additive): benefits + includes with English text. Public: active only; admin: all.
+   * `benefits` / `includes` above stay the active Arabic strings.
+   */
+  highlights?: ServiceHighlight[];
+}
+
+export type ServiceHighlightKind = 'BENEFIT' | 'INCLUDE';
+
+/** One benefit (BENEFIT) or home-kit item (INCLUDE) of a service. Deactivated, never deleted. */
+export interface ServiceHighlight {
+  id: string;
+  serviceId: string;
+  kind: ServiceHighlightKind;
+  textAr: string;
+  textEn: string | null;
+  sortOrder: number;
+  active: boolean;
 }
 
 /** GET /service-categories. Read-only until category management (W1 S5). */

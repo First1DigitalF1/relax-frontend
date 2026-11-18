@@ -24,6 +24,8 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   SERVICE_NOT_FOUND: 'الخدمة غير موجودة',
   SERVICE_SLUG_TAKEN: 'هذا الرابط المختصر مستخدم لخدمة أخرى',
   CATEGORY_NOT_FOUND: 'التصنيف غير موجود',
+  HIGHLIGHT_NOT_FOUND: 'العنصر غير موجود في هذه الخدمة',
+  HIGHLIGHT_ORDER_MISMATCH: 'تغيّرت القائمة على الخادم، أعيدي فتح الخدمة ثم رتّبي العناصر من جديد',
 };
 
 export class ApiError extends Error {

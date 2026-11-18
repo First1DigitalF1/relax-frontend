@@ -6,6 +6,29 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 3A: benefits & includes management (2026-11-18)
+- **ServiceFormModal** has two new sections built from the new `HighlightsEditor`: "الفوائد والمزايا" (BENEFIT) and "محتويات التجهيز المنزلي" (INCLUDE). For each item:
+  - Arabic text (required, max 300 characters) and English text (optional).
+  - Move up/down to change the display order.
+  - Saved items have an active switch: deactivating hides them from the storefront, and they are **never deleted**. New unsaved rows can be removed.
+  - Inactive items stay listed, dimmed, with a "غير مفعّل" badge.
+- **Saving:** the service fields are saved first, then `syncServiceHighlights` creates new rows, patches changed rows and sends the full order for a kind when it changed (`syncHighlights.ts`).
+  - The save button shows a loading state and repeated submits are ignored.
+  - Toasts are in Arabic, and the services list refreshes afterwards. Any change to an item counts as unsaved for the discard confirmation.
+  - **Partial failure:** the service is kept, created ids are remembered, and saving again retries only what is left. A new service is never created twice.
+- **Language:**
+  - `localizedHighlights(service, kind, locale)` in `highlights.ts`: Arabic shows `textAr`; English shows `textEn` when non-empty, otherwise `textAr`. Inactive items are excluded and order follows `sortOrder`.
+  - Used by `ServiceDetailPage` (storefront) and the admin service detail modal. Those are the only places that display benefits/includes.
+  - The locale comes from the existing `uiStore.locale` (`'ar' | 'en'`, default `'ar'`). **No UI sets it to `'en'` today** (`toggleLocale` exists but no switcher calls it), so the English path is wired but dormant until a language switcher ships.
+- **Data layer:**
+  - `api.createServiceHighlight`, `api.updateServiceHighlight` and `api.reorderServiceHighlights` work against the real API and the mock. In the mock, a service's `highlights` list is derived once from `benefits`/`includes`, and those Arabic arrays are kept in sync.
+  - `SpaService.highlights?` added, plus the `ServiceHighlight` type and new error messages (`HIGHLIGHT_NOT_FOUND`, `HIGHLIGHT_ORDER_MISMATCH`).
+- **Verified:**
+  - `npx tsc --noEmit` and `npm run build` (exit 0).
+  - A throwaway script checked the language logic: Arabic, English, empty/null English falling back to Arabic, inactive excluded, order respected, mock-derived fallback.
+  - The backend endpoints the editor calls are covered by the backend smoke test (29/29).
+- **Not verified:** clicking through in a browser (the tool is blocked, see W0). The form's save sequence against the real API has not run end to end in a browser.
+
 ## W1 Slice 2: service add/edit forms (2026-11-18)
 - **AdminServicesPage:**
   - An "إضافة خدمة" button opens the new `ServiceFormModal`; "تعديل الخدمة" in the detail modal opens it prefilled. The modal lives in `src/components/feature/services/`, following the feature-folder convention.

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Clock, Package, Pencil, Plus, Sparkles, Star } from 'lucide-react';
 import { ServiceFormModal } from '@/src/components/feature/services/ServiceFormModal';
+import { localizedHighlights } from '@/src/components/feature/services/highlights';
+import { useUiStore } from '@/src/stores/uiStore';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -18,6 +20,7 @@ export function AdminServicesPage() {
   const [category, setCategory] = useState('ALL');
   const [selectedService, setSelectedService] = useState<SpaService | null>(null);
   const [serviceForm, setServiceForm] = useState<{ open: boolean; service?: SpaService }>({ open: false });
+  const locale = useUiStore((s) => s.locale);
 
   const { data: services = [], isLoading: loadingServices } = useServices();
   const { data: packages = [], isLoading: loadingPackages } = usePackages();
@@ -229,7 +232,7 @@ export function AdminServicesPage() {
               <div className="p-4 rounded-[10px] bg-[#FFF9FA] border border-[#F3E8EC] space-y-2">
                 <div className="text-[13px] font-bold text-[#2B151F]">الفوائد والمزايا</div>
                 <ul className="space-y-1.5 text-[13px] text-[#5A3F4B]">
-                  {selectedService.benefits.map((b) => (
+                  {localizedHighlights(selectedService, 'BENEFIT', locale).map((b) => (
                     <li key={b}>• {b}</li>
                   ))}
                 </ul>
@@ -237,7 +240,7 @@ export function AdminServicesPage() {
               <div className="p-4 rounded-[10px] bg-[#FFF9FA] border border-[#F3E8EC] space-y-2">
                 <div className="text-[13px] font-bold text-[#2B151F]">محتويات التجهيز المنزلي</div>
                 <ul className="space-y-1.5 text-[13px] text-[#5A3F4B]">
-                  {selectedService.includes.map((inc) => (
+                  {localizedHighlights(selectedService, 'INCLUDE', locale).map((inc) => (
                     <li key={inc}>• {inc}</li>
                   ))}
                 </ul>

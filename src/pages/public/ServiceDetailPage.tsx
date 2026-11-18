@@ -7,13 +7,16 @@ import { Checkbox } from '@/src/components/ui/Checkbox';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { useServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { localizedHighlights } from '@/src/components/feature/services/highlights';
 import { useCartStore } from '@/src/stores/cartStore';
+import { useUiStore } from '@/src/stores/uiStore';
 
 export function ServiceDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { data: services = [] } = useServices();
   const addService = useCartStore((s) => s.addService);
+  const locale = useUiStore((s) => s.locale);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
 
   const service = services.find((s) => s.slug === slug || s.id === slug);
@@ -64,7 +67,7 @@ export function ServiceDetailPage() {
           <Card className="space-y-4">
             <h2 className="text-[18px] font-bold text-[#2B151F]">فوائد الجلسة</h2>
             <ul className="space-y-2.5">
-              {service.benefits.map((b) => (
+              {localizedHighlights(service, 'BENEFIT', locale).map((b) => (
                 <li key={b} className="flex items-start gap-2.5 text-[14px] text-[#5A3F4B]">
                   <Check className="w-4.5 h-4.5 text-[#10B981] shrink-0 mt-0.5" />
                   <span>{b}</span>
@@ -76,7 +79,7 @@ export function ServiceDetailPage() {
           <Card className="space-y-4">
             <h2 className="text-[18px] font-bold text-[#2B151F]">ما تشمله الزيارة المنزلية</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {service.includes.map((inc) => (
+              {localizedHighlights(service, 'INCLUDE', locale).map((inc) => (
                 <div key={inc} className="p-3 rounded-[10px] bg-[#FFF9FA] border border-[#F3E8EC] text-[13px] font-medium text-[#2B151F] flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#CF3A69] shrink-0" />
                   <span>{inc}</span>

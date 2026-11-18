@@ -39,6 +39,7 @@ import { SEED_SERVICES } from '@/src/data/services';
 import { SEED_CLIENTS, SEED_DRIVERS, SEED_STAFF } from '@/src/data/users';
 import { getClientSegment } from '@/src/lib/constants';
 import { ApiError, http, USE_REAL_API } from '@/src/lib/http';
+import { serviceHighlights } from '@/src/components/feature/services/highlights';
 import { createId, sleep } from '@/src/lib/utils';
 import type {
   BookingsFilterParams,
@@ -118,6 +119,8 @@ import type {
   SmartLockAccessLog,
   SmartLockDevice,
   ServiceCategory,
+  ServiceHighlight,
+  ServiceHighlightKind,
   SpaPackage,
   SpaService,
   StaffCommissionPayout,
@@ -532,6 +535,36 @@ function mockServiceFields(input: ServiceInput, id?: string): Partial<SpaService
     accentColor: input.accentColor,
     ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
   };
+}
+
+/** Body for POST /services/:id/highlights. */
+export interface ServiceHighlightInput {
+  kind: ServiceHighlightKind;
+  textAr: string;
+  textEn: string | null;
+  active?: boolean;
+}
+
+/** Body for PATCH /services/:id/highlights/:highlightId (kind cannot change). */
+export type ServiceHighlightPatch = Partial<Pick<ServiceHighlightInput, 'textAr' | 'textEn' | 'active'>>;
+
+/** Mock: ensure the service has a `highlights` list (derived once from benefits/includes). */
+function mockHighlightService(serviceId: string): SpaService {
+  const service = db.services.find((s) => s.id === serviceId);
+  if (!service) throw new ApiError('SERVICE_NOT_FOUND', 404);
+  service.highlights ??= serviceHighlights(service);
+  return service;
+}
+
+/** Mock: keep the Arabic `benefits` / `includes` arrays equal to the active highlights in order. */
+function syncMockHighlightArrays(service: SpaService): void {
+  const texts = (kind: ServiceHighlightKind) =>
+    service
+      .highlights!.filter((h) => h.kind === kind && h.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((h) => h.textAr);
+  service.benefits = texts('BENEFIT');
+  service.includes = texts('INCLUDE');
 }
 
 type ApiService = Omit<SpaService, 'nameEn'> & { nameEn: string | null };
@@ -1918,6 +1951,67 @@ export const api = {
     if (input.originalPrice === null) delete service.originalPrice;
     persist();
     return structuredClone(service);
+  },
+
+  /** Admin: add a benefit/include to a service. */
+  async createServiceHighlight(serviceId: string, input: ServiceHighlightInput): Promise<ServiceHighlight> {
+    if (USE_REAL_API) return http<ServiceHighlight>('POST', `/services/${encodeURIComponent(serviceId)}/highlights`, input);
+    await sleep(100);
+    const service = mockHighlightService(serviceId);
+    const sameKind = service.highlights!.filter((h) => h.kind === input.kind);
+    const item: ServiceHighlight = {
+      id: createId(`${serviceId}-${input.kind.toLowerCase()}`),
+      serviceId,
+      kind: input.kind,
+      textAr: input.textAr.trim(),
+      textEn: input.textEn?.trim() || null,
+      sortOrder: Math.max(0, ...sameKind.map((h) => h.sortOrder)) + 1,
+      active: input.active ?? true,
+    };
+    service.highlights!.push(item);
+    syncMockHighlightArrays(service);
+    persist();
+    return structuredClone(item);
+  },
+
+  /** Admin: edit text / active. Deactivate with `{ active: false }` (never deleted). */
+  async updateServiceHighlight(serviceId: string, id: string, patch: ServiceHighlightPatch): Promise<ServiceHighlight> {
+    if (USE_REAL_API) {
+      return http<ServiceHighlight>(
+        'PATCH',
+        `/services/${encodeURIComponent(serviceId)}/highlights/${encodeURIComponent(id)}`,
+        patch
+      );
+    }
+    await sleep(100);
+    const service = mockHighlightService(serviceId);
+    const item = service.highlights!.find((h) => h.id === id);
+    if (!item) throw new ApiError('HIGHLIGHT_NOT_FOUND', 404);
+    if (patch.textAr !== undefined) item.textAr = patch.textAr.trim();
+    if (patch.textEn !== undefined) item.textEn = patch.textEn?.trim() || null;
+    if (patch.active !== undefined) item.active = patch.active;
+    syncMockHighlightArrays(service);
+    persist();
+    return structuredClone(item);
+  },
+
+  /** Admin: full display order of one kind (every id of that kind, first to last). */
+  async reorderServiceHighlights(serviceId: string, kind: ServiceHighlightKind, ids: string[]): Promise<ServiceHighlight[]> {
+    if (USE_REAL_API) {
+      return http<ServiceHighlight[]>('PUT', `/services/${encodeURIComponent(serviceId)}/highlights/order`, { kind, ids });
+    }
+    await sleep(100);
+    const service = mockHighlightService(serviceId);
+    const sameKind = service.highlights!.filter((h) => h.kind === kind);
+    if (ids.length !== sameKind.length || !sameKind.every((h) => ids.includes(h.id))) {
+      throw new ApiError('HIGHLIGHT_ORDER_MISMATCH', 400);
+    }
+    sameKind.forEach((h) => {
+      h.sortOrder = ids.indexOf(h.id) + 1;
+    });
+    syncMockHighlightArrays(service);
+    persist();
+    return structuredClone(sameKind.sort((a, b) => a.sortOrder - b.sortOrder));
   },
 
   async getPackages(): Promise<SpaPackage[]> {
