@@ -103,6 +103,9 @@ export interface SpaService {
   reviewsCount: number;
   accentColor: string;
   addons: ServiceAddon[];
+  /** Real API only (additive): category reference and English category name. */
+  categoryId?: string;
+  categoryEn?: string | null;
 }
 
 export interface SpaPackage {

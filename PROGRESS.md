@@ -6,6 +6,15 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 1: services catalog read path (2026-11-18)
+- With `VITE_USE_REAL_API=true`, `api.getServices()` reads `GET /api/v1/services` through `fromApiService` (missing English name → ''). The mock path is unchanged.
+- `getServices` is the only services read method: there is no detail method, since detail pages find the service by slug in the list. `ServicesPage`, `ServiceDetailPage`, `BookingPage` and `AdminServicesPage` all use it.
+- `SpaService` gains only the optional `categoryId` and `categoryEn` fields. The `addons`, `benefits` and `includes` shapes are unchanged.
+- Nothing about the catalog is editable yet: no service, add-on or category forms in this slice.
+- **Verified:** `npx tsc --noEmit` (exit 0) and `npm run build` (exit 0). The backend smoke test confirms the API list deep-equals the mock data for all 8 services.
+- **Not verified:** clicking through in a browser (the tool is blocked, see W0).
+- **Known effect:** when an admin token is present (admin logged in, same browser), the storefront pages also list inactive services, because the API returns them to admins. Today that is only the test service `zz-smoke-service`.
+
 ## Done
 ### Structured branch business hours (2026-11-18)
 - `src/components/feature/branches/BusinessHoursEditor.tsx` + `businessHours.ts` replace the two free-text hours inputs in the branch add/edit modals.

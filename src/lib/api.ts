@@ -483,6 +483,13 @@ function fromApiCity(c: ApiCity): City {
   return { ...c, nameEn: c.nameEn ?? '' };
 }
 
+type ApiService = Omit<SpaService, 'nameEn'> & { nameEn: string | null };
+
+/** Same idea as fromApiCity: missing English stays empty. Everything else already matches the mock shape. */
+function fromApiService(s: ApiService): SpaService {
+  return { ...s, nameEn: s.nameEn ?? '' };
+}
+
 function mockCityFields(input: CityInput): Omit<City, 'id' | 'branchesCount'> {
   return {
     nameAr: input.nameAr.trim(),
@@ -1821,6 +1828,7 @@ export const api = {
   },
 
   async getServices(): Promise<SpaService[]> {
+    if (USE_REAL_API) return (await http<ApiService[]>('GET', '/services')).map(fromApiService);
     await sleep(120);
     return structuredClone(db.services);
   },
