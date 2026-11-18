@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Building2, Clock, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react';
+import { BusinessHoursEditor } from '@/src/components/feature/branches/BusinessHoursEditor';
+import {
+  defaultBusinessHours,
+  formatHoursSummary,
+  parseHoursSummary,
+  validateBusinessHours,
+  type BusinessHoursValue,
+} from '@/src/components/feature/branches/businessHours';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -417,10 +425,15 @@ function BranchFormModal({ branch, cities, onClose }: { branch?: Branch; cities:
     phone: branch ? branch.phone.replace(/^\+966/, '') : '',
     addressAr: branch?.address ?? '',
     addressEn: branch?.addressEn ?? '',
-    workingHoursSummaryAr: branch?.workingHoursSummary ?? '',
-    workingHoursSummaryEn: branch?.workingHoursSummaryEn ?? '',
     active: branch?.active ?? true,
   });
+  // Parsed once from the saved strings; unrecognised text falls back to defaults (and is shown as a hint).
+  const [initialHours] = useState(() =>
+    branch
+      ? parseHoursSummary(branch.workingHoursSummary, branch.workingHoursSummaryEn)
+      : { value: defaultBusinessHours(), unparsedText: undefined }
+  );
+  const [hours, setHours] = useState<BusinessHoursValue>(initialHours.value);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [dirty, setDirty] = useState(false);
 
@@ -438,9 +451,17 @@ function BranchFormModal({ branch, cities, onClose }: { branch?: Branch; cities:
     if (!form.addressAr.trim()) next.addressAr = 'هذا الحقل مطلوب';
     if (!PHONE_E164.test(phone)) next.phone = 'رقم غير صحيح، مثال: 0112345678 أو 0501234567';
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    const hoursInvalid = Object.keys(validateBusinessHours(hours)).length > 0;
+    if (hoursInvalid) toast.error('راجعي ساعات العمل: وقت الإغلاق يجب أن يكون بعد وقت الفتح');
+    if (Object.keys(next).length > 0 || hoursInvalid) return;
 
-    const input: BranchInput = { ...form, phone };
+    const summary = formatHoursSummary(hours);
+    const input: BranchInput = {
+      ...form,
+      phone,
+      workingHoursSummaryAr: summary.ar,
+      workingHoursSummaryEn: summary.en,
+    };
     try {
       const saved = await saveBranch.mutateAsync({ id: branch?.id, input });
       toast.success(branch ? `تم حفظ تعديلات فرع ${saved.nameAr}` : `تمت إضافة فرع ${saved.nameAr}`);
@@ -494,23 +515,22 @@ function BranchFormModal({ branch, cities, onClose }: { branch?: Branch; cities:
         <Input label="اسم الفرع بالإنجليزية" optional dir="ltr" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} error={errors.nameEn} />
         <Input label="العنوان بالعربية" requiredMark value={form.addressAr} onChange={(e) => set('addressAr', e.target.value)} error={errors.addressAr} />
         <Input label="العنوان بالإنجليزية" optional dir="ltr" value={form.addressEn} onChange={(e) => set('addressEn', e.target.value)} error={errors.addressEn} />
-        <Input
-          label="ساعات العمل بالعربية"
-          optional
-          placeholder="السبت - الخميس: 9:00 ص - 11:00 م"
-          value={form.workingHoursSummaryAr}
-          onChange={(e) => set('workingHoursSummaryAr', e.target.value)}
-          error={errors.workingHoursSummaryAr}
-        />
-        <Input
-          label="ساعات العمل بالإنجليزية"
-          optional
-          dir="ltr"
-          placeholder="Sat - Thu: 9:00 AM - 11:00 PM"
-          value={form.workingHoursSummaryEn}
-          onChange={(e) => set('workingHoursSummaryEn', e.target.value)}
-          error={errors.workingHoursSummaryEn}
-        />
+        <div className="sm:col-span-2 space-y-1">
+          <div className="text-[13px] font-medium text-[#2B151F]">
+            ساعات العمل <span className="text-[12px] font-normal text-[#8E717D]">(اختياري)</span>
+          </div>
+          <BusinessHoursEditor
+            value={hours}
+            onChange={(next) => {
+              setHours(next);
+              setDirty(true);
+            }}
+            unparsedText={initialHours.unparsedText}
+          />
+          {(errors.workingHoursSummaryAr || errors.workingHoursSummaryEn) && (
+            <p className="text-[12px] text-[#EF4444]">{errors.workingHoursSummaryAr ?? errors.workingHoursSummaryEn}</p>
+          )}
+        </div>
         <div className="sm:col-span-2">
           <Switch checked={form.active} onChange={(v) => set('active', v)} label="الفرع مفعّل ويستقبل الحجوزات" />
         </div>
