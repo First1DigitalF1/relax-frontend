@@ -7,14 +7,14 @@ import { Skeleton } from '@/src/components/ui/Skeleton';
 import { SEED_FAQS } from '@/src/data/cms';
 import { SEED_REVIEWS } from '@/src/data/reviews';
 import { useCities } from '@/src/hooks/useCities';
-import { usePackages, useServices } from '@/src/hooks/useServices';
+import { usePublicPackages, useServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function HomePage() {
   const navigate = useNavigate();
   const { data: services = [], isLoading: loadingServices } = useServices();
-  const { data: packages = [] } = usePackages();
+  const { data: packages = [] } = usePublicPackages();
   const { data: citiesData } = useCities();
   const addService = useCartStore((s) => s.addService);
   const addPackage = useCartStore((s) => s.addPackage);
@@ -232,9 +232,11 @@ export function HomePage() {
                 <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[20px] font-bold text-[#2B151F] tabular-nums">{formatCurrency(pkg.price, false)}</div>
-                    <div className="text-[12px] text-[#10B981] font-medium tabular-nums">
-                      وفّري {formatCurrency(pkg.savings, false)}
-                    </div>
+                    {pkg.savings > 0 && (
+                      <div className="text-[12px] text-[#10B981] font-medium tabular-nums">
+                        وفّري {formatCurrency(pkg.savings, false)}
+                      </div>
+                    )}
                   </div>
                   <Button variant="primary" size="sm" onClick={() => addPackage(pkg)}>
                     اختاري الباقة

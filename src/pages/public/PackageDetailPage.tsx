@@ -3,14 +3,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { EmptyState } from '@/src/components/ui/EmptyState';
-import { usePackages } from '@/src/hooks/useServices';
+import { usePublicPackages } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function PackageDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { data: packages = [] } = usePackages();
+  const { data: packages = [] } = usePublicPackages();
   const addPackage = useCartStore((s) => s.addPackage);
 
   const pkg = packages.find((p) => p.slug === slug || p.id === slug);
@@ -48,9 +48,11 @@ export function PackageDetailPage() {
           </div>
           <div className="text-end">
             <div className="text-[28px] font-bold text-[#CF3A69] tabular-nums">{formatCurrency(pkg.price, false)}</div>
-            <div className="text-[13px] text-[#10B981] font-medium tabular-nums">
-              بدلاً من {formatCurrency(pkg.originalPrice, false)}
-            </div>
+            {pkg.originalPrice !== undefined && (
+              <div className="text-[13px] text-[#10B981] font-medium tabular-nums">
+                بدلاً من {formatCurrency(pkg.originalPrice, false)}
+              </div>
+            )}
             <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-[#8E717D]">
               <Clock className="w-4 h-4" />
               <span>{formatDuration(pkg.durationMinutes)}</span>

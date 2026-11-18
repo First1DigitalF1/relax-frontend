@@ -6,6 +6,22 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 5A: packages read path (2026-11-18)
+- **`api.getPackages()`:**
+  - Real API: reads `GET /api/v1/packages` and maps it with `fromApiPackage` (missing English name → '', like services). Anonymous callers get visitor-visible packages only; an admin token gets all packages with admin fields.
+  - Mock: returns all packages through `mockPackageView` (`components/feature/packages/packages.ts`), matching the admin API shape: service names read from the current mock services (D6), `savings` derived (D2), plus `services[]`, totals and `hasUnavailableServices` worked out from mock services and categories (D1).
+- **Visitor rule in both modes:** the new `usePublicPackages()` hook keeps only active packages with all services available (`isPackageVisibleToVisitors`). `PackagesPage`, `PackageDetailPage` and `HomePage` use it. This also covers an admin browsing the storefront with a token. Admin screens and the order modal keep `usePackages()` (all packages).
+- **D2:** `SpaPackage.originalPrice` is now optional. The struck-through original price and the savings line render only when present / greater than 0. Same look for the seeded packages, which all have an original price.
+- **Admin packages tab:** still read-only (writes are S5B). Its status badge now also shows "مخفية: تحتوي خدمة غير متاحة" for active packages hidden by an unavailable service.
+- **Not changed:** the cart, the order modal, mock order creation and pricing, and `src/data/packages.ts`.
+- **Intentional visible change:** pkg-1's third service now shows the current `srv-8` name, "مساج لافندر استرخائي", instead of the stale "لمسة عطرية باللافندر".
+- **Verified:**
+  - `npx tsc --noEmit` and `npm run build` (exit 0).
+  - A scratchpad script loaded the real `src/lib/api.ts` through the project's Vite:
+    - **Mock mode: 7/7.** Consumer contract, `pkg-1` order/names/savings/badge, all 3 visible initially, deactivating `srv-8` hides `pkg-1` from visitors only, inactive package and inactive-category cases hidden, optional original price.
+    - **Real-API mode against the running backend: 4/4.** Anonymous list is visitor-visible only, has no admin fields, keeps the consumer contract, preserves ids and order.
+- **Not verified:** clicking through in a browser (the tool is blocked, see W0).
+
 ## W1 Slice 4: service category management (2026-11-18)
 - **AdminServicesPage** has a new **"التصنيفات"** tab (`CategoriesPanel`), between services and packages:
   - Lists all categories, inactive included (dimmed, "غير مفعّل" badge), each with its slug and "N مفعّلة من M خدمات".

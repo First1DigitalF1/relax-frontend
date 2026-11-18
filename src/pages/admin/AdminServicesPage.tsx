@@ -208,9 +208,13 @@ export function AdminServicesPage() {
                       وفّر {formatCurrency(pkg.savings)}
                     </div>
                   </div>
-                  <Badge variant={pkg.active ? 'success' : 'neutral'}>
-                    {pkg.active ? 'متاحة بالمتجر' : 'غير نشطة'}
-                  </Badge>
+                  {!pkg.active ? (
+                    <Badge variant="neutral">غير نشطة</Badge>
+                  ) : pkg.hasUnavailableServices ? (
+                    <Badge variant="warning">مخفية: تحتوي خدمة غير متاحة</Badge>
+                  ) : (
+                    <Badge variant="success">متاحة بالمتجر</Badge>
+                  )}
                 </div>
               </Card>
             ))}

@@ -2,13 +2,13 @@ import { Check } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
-import { usePackages } from '@/src/hooks/useServices';
+import { usePublicPackages } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function PackagesPage() {
   const navigate = useNavigate();
-  const { data: packages = [] } = usePackages();
+  const { data: packages = [] } = usePublicPackages();
   const addPackage = useCartStore((s) => s.addPackage);
 
   return (
@@ -41,11 +41,13 @@ export function PackagesPage() {
               <div className="flex items-baseline justify-between">
                 <div>
                   <span className="text-[24px] font-bold text-[#2B151F] tabular-nums">{formatCurrency(pkg.price, false)}</span>
-                  <span className="ms-2 text-[13px] text-[#B5A0A8] line-through tabular-nums">
-                    {formatCurrency(pkg.originalPrice, false)}
-                  </span>
+                  {pkg.originalPrice !== undefined && (
+                    <span className="ms-2 text-[13px] text-[#B5A0A8] line-through tabular-nums">
+                      {formatCurrency(pkg.originalPrice, false)}
+                    </span>
+                  )}
                 </div>
-                <span className="text-[12px] font-bold text-[#10B981]">توفير {pkg.savings} ر.س</span>
+                {pkg.savings > 0 && <span className="text-[12px] font-bold text-[#10B981]">توفير {pkg.savings} ر.س</span>}
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" size="sm" fullWidth onClick={() => navigate(`/packages/${pkg.slug}`)}>

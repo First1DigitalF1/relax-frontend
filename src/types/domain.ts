@@ -169,15 +169,43 @@ export interface SpaPackage {
   nameAr: string;
   nameEn: string;
   price: number;
-  originalPrice: number;
+  /** Optional since W1 S5A (D2): absent when the package has no "before discount" price. */
+  originalPrice?: number;
+  /** Derived: max(0, originalPrice - price), 0 without originalPrice. */
   savings: number;
   durationMinutes: number;
   serviceIds: string[];
+  /** Current names of the included services (derived, never stored copies). */
   serviceNames: string[];
+  /** Arabic description. */
   description: string;
+  /** Arabic badge ('' when none). */
   badgeText: string;
   active: boolean;
   featured: boolean;
+  // Additive (real API and mock):
+  descriptionEn?: string | null;
+  badgeEn?: string | null;
+  sortOrder?: number;
+  // Admin responses only:
+  services?: PackageServiceInfo[];
+  servicesTotalPrice?: number;
+  servicesTotalDuration?: number;
+  /** True if any included service is inactive or in an inactive category (hidden from visitors). */
+  hasUnavailableServices?: boolean;
+}
+
+/** A service inside a package, as seen by admins. */
+export interface PackageServiceInfo {
+  id: string;
+  nameAr: string;
+  nameEn: string | null;
+  price: number;
+  durationMinutes: number;
+  active: boolean;
+  categoryActive: boolean;
+  /** active AND categoryActive */
+  available: boolean;
 }
 
 export interface ClientAddress {

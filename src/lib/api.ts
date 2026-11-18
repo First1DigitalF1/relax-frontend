@@ -40,6 +40,7 @@ import { SEED_CLIENTS, SEED_DRIVERS, SEED_STAFF } from '@/src/data/users';
 import { getClientSegment } from '@/src/lib/constants';
 import { ApiError, http, USE_REAL_API } from '@/src/lib/http';
 import { serviceHighlights } from '@/src/components/feature/services/highlights';
+import { mockPackageView } from '@/src/components/feature/packages/packages';
 import { createId, sleep } from '@/src/lib/utils';
 import type {
   BookingsFilterParams,
@@ -680,6 +681,13 @@ function mockAddonFields(input: ServiceAddonPatch): Partial<ServiceAddonAdmin> {
   if (input.durationMinutes !== undefined) out.durationMinutes = input.durationMinutes;
   if (input.active !== undefined) out.active = input.active;
   return out;
+}
+
+type ApiPackage = Omit<SpaPackage, 'nameEn'> & { nameEn: string | null };
+
+/** Same convention as services: missing English stays ''. Everything else already matches `SpaPackage`. */
+function fromApiPackage(p: ApiPackage): SpaPackage {
+  return { ...p, nameEn: p.nameEn ?? '' };
 }
 
 type ApiService = Omit<SpaService, 'nameEn'> & { nameEn: string | null };
@@ -2253,9 +2261,19 @@ export const api = {
     return structuredClone([...service.addonItems].sort((a, b) => a.sortOrder - b.sortOrder));
   },
 
+  /**
+   * Packages. Real API: anonymous callers get visitor-visible packages only; an admin token gets all + admin fields.
+   * Mock: all packages in the admin shape (current service names, derived savings, availability);
+   * visitor pages filter with `isPackageVisibleToVisitors` (see usePublicPackages).
+   */
   async getPackages(): Promise<SpaPackage[]> {
+    if (USE_REAL_API) return (await http<ApiPackage[]>('GET', '/packages')).map(fromApiPackage);
     await sleep(120);
-    return structuredClone(db.packages);
+    return structuredClone(
+      [...db.packages]
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .map((p) => mockPackageView(p, db.services, db.serviceCategories))
+    );
   },
 
   async getReviews(): Promise<Review[]> {

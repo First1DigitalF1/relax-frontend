@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isPackageVisibleToVisitors } from '@/src/components/feature/packages/packages';
 import { api, type ServiceCategoryInput, type ServiceInput } from '@/src/lib/api';
 
 export function useServices() {
@@ -8,10 +9,20 @@ export function useServices() {
   });
 }
 
+/** All packages the caller may see (admin: every package with admin fields). For admin screens and order entry. */
 export function usePackages() {
   return useQuery({
     queryKey: ['packages'],
     queryFn: () => api.getPackages(),
+  });
+}
+
+/** Visitor-facing pages: only active packages whose services are all available (D1), in mock and real mode. */
+export function usePublicPackages() {
+  return useQuery({
+    queryKey: ['packages'],
+    queryFn: () => api.getPackages(),
+    select: (packages) => packages.filter(isPackageVisibleToVisitors),
   });
 }
 
