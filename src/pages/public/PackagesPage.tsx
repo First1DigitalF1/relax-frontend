@@ -49,7 +49,9 @@ export function PackagesPage() {
                 </div>
                 {pkg.savings > 0 && <span className="text-[12px] font-bold text-[#10B981]">توفير {pkg.savings} ر.س</span>}
               </div>
-              <div className="flex gap-2">
+              {/* Grid, not flex: Button is `shrink-0` + `w-full`, so two of them in a flex row each claim 100% width
+                  and the second overflows the card (and the page, in RTL). Two equal grid columns keep both inside. */}
+              <div className="grid grid-cols-2 gap-2">
                 <Button variant="secondary" size="sm" fullWidth onClick={() => navigate(`/packages/${pkg.slug}`)}>
                   التفاصيل
                 </Button>
