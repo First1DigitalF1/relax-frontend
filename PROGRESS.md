@@ -2,6 +2,10 @@
 
 The project-wide status and backlog live in `../backend/PROGRESS.md`. This file tracks frontend-only slices.
 
+## W0: CLOSED (2026-11-18)
+- **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
+- **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
+
 ## Done
 ### Structured branch business hours (2026-11-18)
 - `src/components/feature/branches/BusinessHoursEditor.tsx` + `businessHours.ts` replace the two free-text hours inputs in the branch add/edit modals.
@@ -19,4 +23,4 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - A throwaway script checked the hours logic: formatting, parsing every seed string, round trips, validation, and worst-case length (190/180 characters, under the API limit of 200).
 - Sending the exact "hours off" payload to the real API saved `null` (PATCH 200); the original text was then restored.
 
-**Not verified:** clicking through in a browser. The browser pane can only start from the old Arabic-named folder, which must not be touched.
+**Click-through:** done by Mohamed on 2026-11-18 (passed). Claude could not do it (see W0 above).
