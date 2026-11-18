@@ -118,6 +118,7 @@ import type {
   RolePermission,
   SmartLockAccessLog,
   SmartLockDevice,
+  ServiceAddonAdmin,
   ServiceCategory,
   ServiceHighlight,
   ServiceHighlightKind,
@@ -565,6 +566,58 @@ function syncMockHighlightArrays(service: SpaService): void {
       .map((h) => h.textAr);
   service.benefits = texts('BENEFIT');
   service.includes = texts('INCLUDE');
+}
+
+/** Body for POST /services/:id/addons (and full PATCH). Price: SAR, VAT-inclusive, max 2 decimals. */
+export interface ServiceAddonInput {
+  nameAr: string;
+  nameEn: string | null;
+  descriptionAr: string;
+  descriptionEn: string | null;
+  price: number;
+  durationMinutes: number;
+  active?: boolean;
+}
+
+export type ServiceAddonPatch = Partial<ServiceAddonInput>;
+
+/** Mock: full add-on records for a service, derived once from the public `addons` list. */
+function mockAddonService(serviceId: string): SpaService & { addonItems: ServiceAddonAdmin[] } {
+  const service = db.services.find((s) => s.id === serviceId);
+  if (!service) throw new ApiError('SERVICE_NOT_FOUND', 404);
+  service.addonItems ??= service.addons.map((a, i) => ({
+    id: a.id,
+    serviceId,
+    nameAr: a.nameAr,
+    nameEn: null,
+    descriptionAr: a.descriptionAr,
+    descriptionEn: null,
+    price: a.price,
+    durationMinutes: a.durationMinutes,
+    sortOrder: i + 1,
+    active: true,
+  }));
+  return service as SpaService & { addonItems: ServiceAddonAdmin[] };
+}
+
+/** Mock: keep the public `addons` (active only, in order, mock shape) equal to the admin records. */
+function syncMockAddons(service: SpaService & { addonItems: ServiceAddonAdmin[] }): void {
+  service.addons = [...service.addonItems]
+    .filter((a) => a.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((a) => ({ id: a.id, nameAr: a.nameAr, price: a.price, durationMinutes: a.durationMinutes, descriptionAr: a.descriptionAr }));
+}
+
+function mockAddonFields(input: ServiceAddonPatch): Partial<ServiceAddonAdmin> {
+  const out: Partial<ServiceAddonAdmin> = {};
+  if (input.nameAr !== undefined) out.nameAr = input.nameAr.trim();
+  if (input.nameEn !== undefined) out.nameEn = input.nameEn?.trim() || null;
+  if (input.descriptionAr !== undefined) out.descriptionAr = input.descriptionAr.trim();
+  if (input.descriptionEn !== undefined) out.descriptionEn = input.descriptionEn?.trim() || null;
+  if (input.price !== undefined) out.price = Math.round(input.price * 100) / 100;
+  if (input.durationMinutes !== undefined) out.durationMinutes = input.durationMinutes;
+  if (input.active !== undefined) out.active = input.active;
+  return out;
 }
 
 type ApiService = Omit<SpaService, 'nameEn'> & { nameEn: string | null };
@@ -2012,6 +2065,74 @@ export const api = {
     syncMockHighlightArrays(service);
     persist();
     return structuredClone(sameKind.sort((a, b) => a.sortOrder - b.sortOrder));
+  },
+
+  /** Admin: every add-on of a service (inactive included), in display order. */
+  async getServiceAddonsAdmin(serviceId: string): Promise<ServiceAddonAdmin[]> {
+    if (USE_REAL_API) return http<ServiceAddonAdmin[]>('GET', `/services/${encodeURIComponent(serviceId)}/addons`);
+    await sleep(80);
+    const service = mockAddonService(serviceId);
+    return structuredClone([...service.addonItems].sort((a, b) => a.sortOrder - b.sortOrder));
+  },
+
+  async createServiceAddon(serviceId: string, input: ServiceAddonInput): Promise<ServiceAddonAdmin> {
+    if (USE_REAL_API) return http<ServiceAddonAdmin>('POST', `/services/${encodeURIComponent(serviceId)}/addons`, input);
+    await sleep(100);
+    const service = mockAddonService(serviceId);
+    const item: ServiceAddonAdmin = {
+      id: createId('add'),
+      serviceId,
+      nameAr: '',
+      nameEn: null,
+      descriptionAr: '',
+      descriptionEn: null,
+      price: 0,
+      durationMinutes: 0,
+      sortOrder: Math.max(0, ...service.addonItems.map((a) => a.sortOrder)) + 1,
+      active: true,
+      ...mockAddonFields(input),
+    };
+    service.addonItems.push(item);
+    syncMockAddons(service);
+    persist();
+    return structuredClone(item);
+  },
+
+  /** Admin: edit fields; deactivate/reactivate with `{ active }` (never deleted). */
+  async updateServiceAddon(serviceId: string, id: string, patch: ServiceAddonPatch): Promise<ServiceAddonAdmin> {
+    if (USE_REAL_API) {
+      return http<ServiceAddonAdmin>(
+        'PATCH',
+        `/services/${encodeURIComponent(serviceId)}/addons/${encodeURIComponent(id)}`,
+        patch
+      );
+    }
+    await sleep(100);
+    const service = mockAddonService(serviceId);
+    const item = service.addonItems.find((a) => a.id === id);
+    if (!item) throw new ApiError('ADDON_NOT_FOUND', 404);
+    Object.assign(item, mockAddonFields(patch));
+    syncMockAddons(service);
+    persist();
+    return structuredClone(item);
+  },
+
+  /** Admin: full display order (every add-on id of the service, first to last). */
+  async reorderServiceAddons(serviceId: string, ids: string[]): Promise<ServiceAddonAdmin[]> {
+    if (USE_REAL_API) {
+      return http<ServiceAddonAdmin[]>('PUT', `/services/${encodeURIComponent(serviceId)}/addons/order`, { ids });
+    }
+    await sleep(100);
+    const service = mockAddonService(serviceId);
+    if (ids.length !== service.addonItems.length || !service.addonItems.every((a) => ids.includes(a.id))) {
+      throw new ApiError('ADDON_ORDER_MISMATCH', 400);
+    }
+    service.addonItems.forEach((a) => {
+      a.sortOrder = ids.indexOf(a.id) + 1;
+    });
+    syncMockAddons(service);
+    persist();
+    return structuredClone([...service.addonItems].sort((a, b) => a.sortOrder - b.sortOrder));
   },
 
   async getPackages(): Promise<SpaPackage[]> {

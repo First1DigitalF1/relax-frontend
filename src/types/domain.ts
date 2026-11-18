@@ -115,6 +115,26 @@ export interface SpaService {
    * `benefits` / `includes` above stay the active Arabic strings.
    */
   highlights?: ServiceHighlight[];
+  /** Mock mode only: full add-on records (inactive included). The real API serves these from GET /services/:id/addons. */
+  addonItems?: ServiceAddonAdmin[];
+}
+
+/**
+ * Admin view of an add-on (GET /services/:id/addons): all fields, inactive included.
+ * The public `SpaService.addons` keeps the smaller `ServiceAddon` shape with active add-ons only.
+ */
+export interface ServiceAddonAdmin {
+  id: string;
+  serviceId: string;
+  nameAr: string;
+  nameEn: string | null;
+  descriptionAr: string;
+  descriptionEn: string | null;
+  /** SAR, VAT-inclusive */
+  price: number;
+  durationMinutes: number;
+  sortOrder: number;
+  active: boolean;
 }
 
 export type ServiceHighlightKind = 'BENEFIT' | 'INCLUDE';

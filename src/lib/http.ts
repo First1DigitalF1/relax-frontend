@@ -25,6 +25,8 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   SERVICE_SLUG_TAKEN: 'هذا الرابط المختصر مستخدم لخدمة أخرى',
   CATEGORY_NOT_FOUND: 'التصنيف غير موجود',
   HIGHLIGHT_NOT_FOUND: 'العنصر غير موجود في هذه الخدمة',
+  ADDON_NOT_FOUND: 'الإضافة غير موجودة في هذه الخدمة',
+  ADDON_ORDER_MISMATCH: 'تغيّرت قائمة الإضافات على الخادم، أعيدي فتح الخدمة ثم رتّبيها من جديد',
   HIGHLIGHT_ORDER_MISMATCH: 'تغيّرت القائمة على الخادم، أعيدي فتح الخدمة ثم رتّبي العناصر من جديد',
 };
 

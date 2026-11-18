@@ -1,5 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { AddonsEditor } from '@/src/components/feature/services/AddonsEditor';
+import {
+  addonConstraintMessage,
+  toAddonDrafts,
+  validateAddonDrafts,
+  type AddonDraft,
+} from '@/src/components/feature/services/addons';
+import { syncServiceAddons, type AddonRowError } from '@/src/components/feature/services/syncAddons';
 import { HighlightsEditor } from '@/src/components/feature/services/HighlightsEditor';
 import { serviceHighlights } from '@/src/components/feature/services/highlights';
 import {
@@ -13,11 +21,11 @@ import { Input, Textarea } from '@/src/components/ui/Input';
 import { Modal } from '@/src/components/ui/Modal';
 import { Select } from '@/src/components/ui/Select';
 import { Switch } from '@/src/components/ui/Switch';
-import { useSaveService, useServiceCategories } from '@/src/hooks/useServices';
+import { useSaveService, useServiceAddonsAdmin, useServiceCategories } from '@/src/hooks/useServices';
 import { useToast } from '@/src/hooks/useToast';
 import type { ServiceInput } from '@/src/lib/api';
 import { ApiError } from '@/src/lib/http';
-import type { ServiceHighlight, SpaService } from '@/src/types/domain';
+import type { ServiceAddonAdmin, ServiceHighlight, SpaService } from '@/src/types/domain';
 
 type FieldErrors = Record<string, string>;
 
@@ -90,6 +98,23 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
     setDirty(true);
   };
 
+  // Add-ons: loaded from the admin endpoint (inactive included) when editing; empty for a new service.
+  const addonsQuery = useServiceAddonsAdmin(service?.id);
+  const [originalAddons, setOriginalAddons] = useState<ServiceAddonAdmin[]>([]);
+  const [addonDrafts, setAddonDrafts] = useState<AddonDraft[]>([]);
+  const [addonsReady, setAddonsReady] = useState(!service);
+  useEffect(() => {
+    if (addonsReady || !addonsQuery.data) return;
+    setOriginalAddons(addonsQuery.data);
+    setAddonDrafts(toAddonDrafts(addonsQuery.data));
+    setAddonsReady(true);
+  }, [addonsQuery.data, addonsReady]);
+
+  const changeAddons = (next: AddonDraft[]) => {
+    setAddonDrafts(next);
+    setDirty(true);
+  };
+
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setDirty(true);
@@ -116,9 +141,12 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
       else if (d.textAr.trim().length > 300) next[`${d.key}.textAr`] = 'النص أطول من المسموح (300 حرف)';
       if (d.textEn.trim().length > 300) next[`${d.key}.textEn`] = 'النص أطول من المسموح (300 حرف)';
     }
+    const addonErrors = validateAddonDrafts(addonDrafts);
+    Object.assign(next, addonErrors);
     setErrors(next);
     if (Object.keys(next).length > 0) {
       if (Object.keys(next).some((k) => k.includes('.text'))) toast.error('راجعي الفوائد ومحتويات التجهيز: النص العربي مطلوب');
+      if (Object.keys(addonErrors).length > 0) toast.error('راجعي بيانات الإضافات قبل الحفظ');
       return;
     }
 
@@ -150,16 +178,34 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
       await syncServiceHighlights(saved.id, highlightDrafts, originalHighlights, (key, id) =>
         setHighlightDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, id } : d)))
       );
+      // Only when the existing add-ons were loaded; otherwise we could overwrite data the admin never saw.
+      if (addonsReady) {
+        await syncServiceAddons(saved.id, addonDrafts, originalAddons, (key, id) =>
+          setAddonDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, id } : d)))
+        );
+      }
       await queryClient.invalidateQueries({ queryKey: ['services'] });
+      await queryClient.invalidateQueries({ queryKey: ['service-addons'] });
       toast.success(service ? `تم حفظ تعديلات خدمة ${saved.nameAr}` : `تمت إضافة خدمة ${saved.nameAr}`);
       onClose();
     } catch (err) {
-      setErrors(serverFieldErrors(err));
+      const rowKey = (err as AddonRowError).rowKey;
+      if (rowKey && err instanceof ApiError && err.code === 'VALIDATION_FAILED') {
+        // API field errors from one add-on row -> show them on that row.
+        setErrors(
+          Object.fromEntries(
+            Object.entries(err.fieldErrors).map(([field, codes]) => [`${rowKey}.${field}`, addonConstraintMessage(field, codes)])
+          )
+        );
+      } else {
+        setErrors(serverFieldErrors(err));
+      }
       const message = err instanceof Error ? err.message : 'تعذر حفظ الخدمة';
       if (serviceSaved) {
-        // Service fields were saved; only part of the benefits/includes failed. Saving again retries the rest.
+        // Service fields were saved; only part of the lists failed. Saving again retries the rest without duplicates.
         void queryClient.invalidateQueries({ queryKey: ['services'] });
-        toast.error('تم حفظ بيانات الخدمة، لكن تعذر حفظ بعض الفوائد أو محتويات التجهيز', message);
+        void queryClient.invalidateQueries({ queryKey: ['service-addons'] });
+        toast.error('تم حفظ بيانات الخدمة، لكن تعذر حفظ بعض الفوائد أو محتويات التجهيز أو الإضافات', message);
       } else {
         toast.error(message);
       }
@@ -176,7 +222,7 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
       onClose={onClose}
       size="xl"
       title={service ? `تعديل خدمة ${service.nameAr}` : 'إضافة خدمة جديدة'}
-      subtitle="الإضافات تُدار لاحقاً، والحقول بالإنجليزية اختيارية ويُعرض العربي عند غيابها"
+      subtitle="الحقول بالإنجليزية اختيارية ويُعرض العربي عند غيابها"
       hasUnsavedChanges={dirty}
       footer={
         <div className="flex items-center justify-end gap-2">
@@ -312,6 +358,14 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
               disabled={saving}
             />
           ))}
+          <AddonsEditor
+            drafts={addonDrafts}
+            onChange={changeAddons}
+            errors={errors}
+            disabled={saving}
+            loading={Boolean(service) && !addonsReady && !addonsQuery.isError}
+            loadError={addonsQuery.isError && !addonsReady ? 'تعذر تحميل الإضافات، أغلقي النافذة وحاولي مرة أخرى' : undefined}
+          />
         </div>
       </form>
     </Modal>

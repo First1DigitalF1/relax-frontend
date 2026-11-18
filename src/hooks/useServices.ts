@@ -23,6 +23,15 @@ export function useServiceCategories() {
   });
 }
 
+/** Admin: all add-ons of a service (inactive included). Disabled until a service id exists. */
+export function useServiceAddonsAdmin(serviceId: string | undefined) {
+  return useQuery({
+    queryKey: ['service-addons', serviceId],
+    queryFn: () => api.getServiceAddonsAdmin(serviceId!),
+    enabled: Boolean(serviceId),
+  });
+}
+
 /** Creates a service when `id` is undefined, otherwise updates it. */
 export function useSaveService() {
   const queryClient = useQueryClient();

@@ -6,6 +6,27 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 3B: add-ons management (2026-11-18)
+- **ServiceFormModal** has a new "الإضافات الاختيارية" section (`AddonsEditor`). For each add-on:
+  - Arabic name and description (required); English name and description (optional).
+  - Price in SAR, VAT-inclusive, max 2 decimals; extra minutes 0–600.
+  - Move up/down to change the order.
+  - Saved add-ons have an active switch and are **never deleted**. Unsaved new rows can be removed.
+  - Inactive add-ons stay visible, dimmed, with a "غير مفعّلة" badge; new rows show "جديدة".
+- **Loading:** when editing, existing add-ons load from `GET /services/:id/addons` (inactive included) and the section shows a skeleton meanwhile. If loading fails, the section is locked and **add-on changes are not sent**, so data the admin never saw can't be overwritten.
+- **Saving:** one save button stores the service, then benefits/includes, then add-ons (`syncAddons.ts`: create → patch changed fields only → full order if it changed).
+  - Loading state on the button; repeated submits are ignored.
+  - Arabic messages per field, from client checks and from API codes (an API validation error is shown on the add-on row that caused it).
+  - Arabic toasts. The services and add-ons queries refresh afterwards. Add-on edits count as unsaved changes.
+  - **Partial failure:** the service is kept, created ids are remembered, and saving again retries without duplicates.
+- **Mock mode:** `api.getServiceAddonsAdmin`, `createServiceAddon`, `updateServiceAddon` and `reorderServiceAddons` use a per-service `addonItems` list, derived once from the mock `addons`. The public `addons` list (active only, in order, mock shape) is kept in sync, so the storefront, booking page and mock orders see the same add-ons.
+- **Storefront unchanged:** `ServiceDetailPage` and `BookingPage` show `service.addons`, which the API (and mock) return as active add-ons only, with Arabic names and prices.
+- **Verified:**
+  - `npx tsc --noEmit` and `npm run build` (exit 0).
+  - A throwaway script checked the add-on logic: inactive rows kept and sorted, order change detected, only changed fields patched (including reactivation), input normalisation, Arabic validation messages, API code mapping.
+  - The backend endpoints are covered by the backend smoke test (35/35).
+- **Not verified:** clicking through in a browser (the tool is blocked, see W0). The mock-mode api functions were not run in isolation, because `api.ts` depends on Vite and the browser.
+
 ## W1 Slice 3A: benefits & includes management (2026-11-18)
 - **ServiceFormModal** has two new sections built from the new `HighlightsEditor`: "الفوائد والمزايا" (BENEFIT) and "محتويات التجهيز المنزلي" (INCLUDE). For each item:
   - Arabic text (required, max 300 characters) and English text (optional).
