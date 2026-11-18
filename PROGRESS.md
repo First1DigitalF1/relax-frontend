@@ -6,6 +6,29 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 2: service add/edit forms (2026-11-18)
+- **AdminServicesPage:**
+  - An "إضافة خدمة" button opens the new `ServiceFormModal`; "تعديل الخدمة" in the detail modal opens it prefilled. The modal lives in `src/components/feature/services/`, following the feature-folder convention.
+  - Fields:
+    - Arabic name (required) and English name.
+    - Slug (manual, kebab-case hint).
+    - Category (`Select` fed by `GET /service-categories`).
+    - Price and price-before-discount. An empty price-before-discount sends `null`, which removes the strike-through.
+    - Duration (5–600 minutes) and display order (optional).
+    - Short and full descriptions in Arabic and English (full ones in a `Textarea`).
+    - Accent colour as a hex input with a swatch preview.
+    - Popular and active switches.
+  - Client-side checks run first. API errors map to Arabic per-field messages: `VALIDATION_FAILED` details, `SERVICE_SLUG_TAKEN` on the slug, `CATEGORY_NOT_FOUND` on the category.
+  - Success and error toasts; the list refreshes after saving; leaving with unsaved changes asks for confirmation.
+  - Inactive services now show a "غير نشطة" badge, since admins also see them.
+- **Data layer:**
+  - `api.getServiceCategories`, `api.createService` and `api.updateService` work against the real API and the mock. In the mock, categories are derived from the mock services, with the Arabic name as the id.
+  - New hooks `useServiceCategories` and `useSaveService`.
+  - `SpaService` gains optional `shortDescriptionEn`, `descriptionEn` and `sortOrder`; new type `ServiceCategory`.
+- **Still read-only:** benefits, includes and add-ons, shown in the detail view.
+- **Verified:** `npx tsc --noEmit` and `npm run build` (exit 0).
+- **Not verified:** clicking through in a browser (the tool is blocked, see W0).
+
 ## W1 Slice 1: services catalog read path (2026-11-18)
 - With `VITE_USE_REAL_API=true`, `api.getServices()` reads `GET /api/v1/services` through `fromApiService` (missing English name → ''). The mock path is unchanged.
 - `getServices` is the only services read method: there is no detail method, since detail pages find the service by slug in the list. `ServicesPage`, `ServiceDetailPage`, `BookingPage` and `AdminServicesPage` all use it.

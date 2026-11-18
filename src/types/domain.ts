@@ -106,6 +106,20 @@ export interface SpaService {
   /** Real API only (additive): category reference and English category name. */
   categoryId?: string;
   categoryEn?: string | null;
+  /** Real API only (additive), used to prefill the admin edit form. */
+  shortDescriptionEn?: string | null;
+  descriptionEn?: string | null;
+  sortOrder?: number;
+}
+
+/** GET /service-categories. Read-only until category management (W1 S5). */
+export interface ServiceCategory {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string | null;
+  sortOrder: number;
+  active: boolean;
 }
 
 export interface SpaPackage {

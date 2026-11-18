@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Clock, Package, Sparkles, Star } from 'lucide-react';
+import { Clock, Package, Pencil, Plus, Sparkles, Star } from 'lucide-react';
+import { ServiceFormModal } from '@/src/components/feature/services/ServiceFormModal';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -16,6 +17,7 @@ export function AdminServicesPage() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('ALL');
   const [selectedService, setSelectedService] = useState<SpaService | null>(null);
+  const [serviceForm, setServiceForm] = useState<{ open: boolean; service?: SpaService }>({ open: false });
 
   const { data: services = [], isLoading: loadingServices } = useServices();
   const { data: packages = [], isLoading: loadingPackages } = usePackages();
@@ -40,6 +42,11 @@ export function AdminServicesPage() {
             قائمة جلسات السبا المنزلية، الإضافات الاختيارية، والباقات المجمّعة
           </p>
         </div>
+        {tab === 'services' && (
+          <Button variant="primary" iconStart={<Plus className="w-4 h-4" />} onClick={() => setServiceForm({ open: true })}>
+            إضافة خدمة
+          </Button>
+        )}
       </div>
 
       <Tabs
@@ -98,7 +105,10 @@ export function AdminServicesPage() {
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-[12px] font-medium text-[#CF3A69]">{srv.category}</span>
-                      {srv.popular && <Badge variant="rose">الأكثر طلباً</Badge>}
+                      <div className="flex items-center gap-1.5">
+                        {!srv.active && <Badge variant="neutral">غير نشطة</Badge>}
+                        {srv.popular && <Badge variant="rose">الأكثر طلباً</Badge>}
+                      </div>
                     </div>
                     <h3 className="text-[17px] font-bold text-[#2B151F]">{srv.nameAr}</h3>
                     <p className="text-[13px] text-[#5A3F4B] line-clamp-2">{srv.shortDescription}</p>
@@ -193,9 +203,22 @@ export function AdminServicesPage() {
         subtitle={selectedService?.nameEn}
         size="lg"
         footer={
-          <Button variant="secondary" onClick={() => setSelectedService(null)}>
-            إغلاق
-          </Button>
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" onClick={() => setSelectedService(null)}>
+              إغلاق
+            </Button>
+            <Button
+              variant="primary"
+              iconStart={<Pencil className="w-4 h-4" />}
+              onClick={() => {
+                if (!selectedService) return;
+                setServiceForm({ open: true, service: selectedService });
+                setSelectedService(null);
+              }}
+            >
+              تعديل الخدمة
+            </Button>
+          </div>
         }
       >
         {selectedService && (
@@ -247,6 +270,10 @@ export function AdminServicesPage() {
           </div>
         )}
       </Modal>
+
+      {serviceForm.open && (
+        <ServiceFormModal service={serviceForm.service} onClose={() => setServiceForm({ open: false })} />
+      )}
     </div>
   );
 }

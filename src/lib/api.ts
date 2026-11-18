@@ -117,6 +117,7 @@ import type {
   RolePermission,
   SmartLockAccessLog,
   SmartLockDevice,
+  ServiceCategory,
   SpaPackage,
   SpaService,
   StaffCommissionPayout,
@@ -481,6 +482,56 @@ type ApiCity = Omit<City, 'nameEn'> & { nameEn: string | null };
 /** English is optional in the DB; keep it empty (not Arabic) so edit forms show the real value. */
 function fromApiCity(c: ApiCity): City {
   return { ...c, nameEn: c.nameEn ?? '' };
+}
+
+/** Body for POST/PATCH /services (service scalars + categoryId only). Prices are SAR, VAT-inclusive. */
+export interface ServiceInput {
+  slug: string;
+  categoryId: string;
+  nameAr: string;
+  nameEn: string | null;
+  shortDescriptionAr: string;
+  shortDescriptionEn: string | null;
+  descriptionAr: string;
+  descriptionEn: string | null;
+  price: number;
+  /** null removes the strike-through price. */
+  originalPrice: number | null;
+  durationMinutes: number;
+  popular: boolean;
+  active: boolean;
+  accentColor: string;
+  sortOrder?: number;
+}
+
+/** Mock categories: derived from the mock services (id = Arabic name, since mock services have no categoryId). */
+function mockServiceCategories(): ServiceCategory[] {
+  const names = Array.from(new Set(db.services.map((s) => s.category)));
+  return names.map((name, i) => ({ id: name, slug: name, nameAr: name, nameEn: null, sortOrder: i + 1, active: true }));
+}
+
+function mockServiceFields(input: ServiceInput, id?: string): Partial<SpaService> {
+  if (db.services.some((s) => s.slug === input.slug && s.id !== id)) throw new ApiError('SERVICE_SLUG_TAKEN', 409);
+  const category = mockServiceCategories().find((c) => c.id === input.categoryId);
+  if (!category) throw new ApiError('CATEGORY_NOT_FOUND', 400);
+  return {
+    slug: input.slug,
+    category: category.nameAr,
+    categoryId: category.id,
+    nameAr: input.nameAr.trim(),
+    nameEn: input.nameEn?.trim() ?? '',
+    shortDescription: input.shortDescriptionAr.trim(),
+    shortDescriptionEn: input.shortDescriptionEn?.trim() || null,
+    description: input.descriptionAr.trim(),
+    descriptionEn: input.descriptionEn?.trim() || null,
+    price: Math.round(input.price * 100) / 100,
+    originalPrice: input.originalPrice === null ? undefined : Math.round(input.originalPrice * 100) / 100,
+    durationMinutes: input.durationMinutes,
+    popular: input.popular,
+    active: input.active,
+    accentColor: input.accentColor,
+    ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+  };
 }
 
 type ApiService = Omit<SpaService, 'nameEn'> & { nameEn: string | null };
@@ -1831,6 +1882,42 @@ export const api = {
     if (USE_REAL_API) return (await http<ApiService[]>('GET', '/services')).map(fromApiService);
     await sleep(120);
     return structuredClone(db.services);
+  },
+
+  async getServiceCategories(): Promise<ServiceCategory[]> {
+    if (USE_REAL_API) return http<ServiceCategory[]>('GET', '/service-categories');
+    await sleep(80);
+    return mockServiceCategories();
+  },
+
+  async createService(input: ServiceInput): Promise<SpaService> {
+    if (USE_REAL_API) return fromApiService(await http<ApiService>('POST', '/services', input));
+    await sleep(160);
+    const service = {
+      id: createId('srv'),
+      rating: 0,
+      reviewsCount: 0,
+      benefits: [],
+      includes: [],
+      addons: [],
+      ...mockServiceFields(input),
+    } as SpaService;
+    db.services.push(service);
+    persist();
+    return structuredClone(service);
+  },
+
+  async updateService(id: string, input: ServiceInput): Promise<SpaService> {
+    if (USE_REAL_API) {
+      return fromApiService(await http<ApiService>('PATCH', `/services/${encodeURIComponent(id)}`, input));
+    }
+    await sleep(160);
+    const service = db.services.find((s) => s.id === id);
+    if (!service) throw new ApiError('SERVICE_NOT_FOUND', 404);
+    Object.assign(service, mockServiceFields(input, id));
+    if (input.originalPrice === null) delete service.originalPrice;
+    persist();
+    return structuredClone(service);
   },
 
   async getPackages(): Promise<SpaPackage[]> {

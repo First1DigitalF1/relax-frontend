@@ -1,0 +1,260 @@
+import { useState, type FormEvent } from 'react';
+import { Button } from '@/src/components/ui/Button';
+import { Input, Textarea } from '@/src/components/ui/Input';
+import { Modal } from '@/src/components/ui/Modal';
+import { Select } from '@/src/components/ui/Select';
+import { Switch } from '@/src/components/ui/Switch';
+import { useSaveService, useServiceCategories } from '@/src/hooks/useServices';
+import { useToast } from '@/src/hooks/useToast';
+import type { ServiceInput } from '@/src/lib/api';
+import { ApiError } from '@/src/lib/http';
+import type { SpaService } from '@/src/types/domain';
+
+type FieldErrors = Record<string, string>;
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+const MONEY = /^\d+(\.\d{1,2})?$/;
+const INTEGER = /^-?\d+$/;
+const REQUIRED = 'هذا الحقل مطلوب';
+const MONEY_MSG = 'أدخلي مبلغاً صحيحاً بحد أقصى منزلتين عشريتين';
+const SLUG_MSG = 'حروف إنجليزية صغيرة وأرقام وشرطات فقط، مثال: royal-moroccan-bath';
+const DURATION_MSG = 'المدة بالدقائق بين 5 و 600';
+const COLOR_MSG = 'لون بصيغة #RRGGBB، مثال: #CF3A69';
+
+/** Maps API constraint codes (VALIDATION_FAILED details) to Arabic field messages. */
+function constraintMessage(field: string, codes: string[]): string {
+  if (field === 'slug' && codes.includes('matches')) return SLUG_MSG;
+  if (field === 'accentColor') return COLOR_MSG;
+  if (field === 'durationMinutes') return DURATION_MSG;
+  if (codes.some((c) => c === 'minLength' || c === 'isNotEmpty' || c === 'isString')) return REQUIRED;
+  if (codes.includes('maxLength')) return 'النص أطول من المسموح';
+  if (codes.includes('maxDecimalPlaces') || codes.includes('isNumber')) return MONEY_MSG;
+  if (codes.includes('min')) return 'لا يمكن أن تكون القيمة سالبة';
+  if (codes.includes('max')) return 'القيمة أكبر من المسموح';
+  if (codes.includes('isInt')) return 'أدخلي رقماً صحيحاً';
+  return 'قيمة غير صالحة';
+}
+
+function serverFieldErrors(err: unknown): FieldErrors {
+  if (!(err instanceof ApiError)) return {};
+  if (err.code === 'SERVICE_SLUG_TAKEN') return { slug: err.message };
+  if (err.code === 'CATEGORY_NOT_FOUND') return { categoryId: err.message };
+  if (err.code !== 'VALIDATION_FAILED') return {};
+  return Object.fromEntries(Object.entries(err.fieldErrors).map(([f, codes]) => [f, constraintMessage(f, codes)]));
+}
+
+/** Add/edit a service's own fields + category. Add-ons and benefits/includes are managed in later slices. */
+export function ServiceFormModal({ service, onClose }: { service?: SpaService; onClose: () => void }) {
+  const toast = useToast();
+  const saveService = useSaveService();
+  const { data: categories = [] } = useServiceCategories();
+  const [form, setForm] = useState({
+    nameAr: service?.nameAr ?? '',
+    nameEn: service?.nameEn ?? '',
+    slug: service?.slug ?? '',
+    categoryId: service?.categoryId ?? service?.category ?? '',
+    price: service ? String(service.price) : '',
+    originalPrice: service?.originalPrice !== undefined && service?.originalPrice !== null ? String(service.originalPrice) : '',
+    durationMinutes: service ? String(service.durationMinutes) : '60',
+    sortOrder: service?.sortOrder !== undefined ? String(service.sortOrder) : '',
+    shortDescriptionAr: service?.shortDescription ?? '',
+    shortDescriptionEn: service?.shortDescriptionEn ?? '',
+    descriptionAr: service?.description ?? '',
+    descriptionEn: service?.descriptionEn ?? '',
+    accentColor: service?.accentColor ?? '#CF3A69',
+    popular: service?.popular ?? false,
+    active: service?.active ?? true,
+  });
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [dirty, setDirty] = useState(false);
+
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setDirty(true);
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const next: FieldErrors = {};
+    const slug = form.slug.trim();
+    const duration = form.durationMinutes.trim();
+    if (!form.nameAr.trim()) next.nameAr = REQUIRED;
+    if (!SLUG.test(slug)) next.slug = slug ? SLUG_MSG : REQUIRED;
+    if (!form.categoryId) next.categoryId = 'اختاري التصنيف';
+    if (!MONEY.test(form.price.trim())) next.price = form.price.trim() ? MONEY_MSG : REQUIRED;
+    if (form.originalPrice.trim() && !MONEY.test(form.originalPrice.trim())) next.originalPrice = MONEY_MSG;
+    if (!INTEGER.test(duration) || Number(duration) < 5 || Number(duration) > 600) next.durationMinutes = DURATION_MSG;
+    if (form.sortOrder.trim() && !INTEGER.test(form.sortOrder.trim())) next.sortOrder = 'أدخلي رقماً صحيحاً';
+    if (!form.shortDescriptionAr.trim()) next.shortDescriptionAr = REQUIRED;
+    if (!form.descriptionAr.trim()) next.descriptionAr = REQUIRED;
+    if (!HEX_COLOR.test(form.accentColor.trim())) next.accentColor = COLOR_MSG;
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    const optional = (v: string) => v.trim() || null;
+    const input: ServiceInput = {
+      slug,
+      categoryId: form.categoryId,
+      nameAr: form.nameAr.trim(),
+      nameEn: optional(form.nameEn),
+      shortDescriptionAr: form.shortDescriptionAr.trim(),
+      shortDescriptionEn: optional(form.shortDescriptionEn),
+      descriptionAr: form.descriptionAr.trim(),
+      descriptionEn: optional(form.descriptionEn),
+      price: Number(form.price.trim()),
+      // Empty = remove the strike-through price.
+      originalPrice: form.originalPrice.trim() ? Number(form.originalPrice.trim()) : null,
+      durationMinutes: Number(duration),
+      popular: form.popular,
+      active: form.active,
+      accentColor: form.accentColor.trim(),
+      ...(form.sortOrder.trim() ? { sortOrder: Number(form.sortOrder.trim()) } : {}),
+    };
+    try {
+      const saved = await saveService.mutateAsync({ id: service?.id, input });
+      toast.success(service ? `تم حفظ تعديلات خدمة ${saved.nameAr}` : `تمت إضافة خدمة ${saved.nameAr}`);
+      onClose();
+    } catch (err) {
+      setErrors(serverFieldErrors(err));
+      toast.error(err instanceof Error ? err.message : 'تعذر حفظ الخدمة');
+    }
+  };
+
+  const swatchValid = HEX_COLOR.test(form.accentColor.trim());
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="xl"
+      title={service ? `تعديل خدمة ${service.nameAr}` : 'إضافة خدمة جديدة'}
+      subtitle="الإضافات والفوائد ومحتويات التجهيز تُدار لاحقاً، والحقول بالإنجليزية اختيارية"
+      hasUnsavedChanges={dirty}
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            إلغاء
+          </Button>
+          <Button type="submit" form="service-form" variant="primary" loading={saveService.isPending}>
+            {service ? 'حفظ التعديلات' : 'إضافة الخدمة'}
+          </Button>
+        </div>
+      }
+    >
+      <form id="service-form" onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4" noValidate>
+        <Input label="اسم الخدمة بالعربية" requiredMark value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} error={errors.nameAr} />
+        <Input label="اسم الخدمة بالإنجليزية" optional dir="ltr" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} error={errors.nameEn} />
+        <Input
+          label="الرابط المختصر (slug)"
+          requiredMark
+          dir="ltr"
+          placeholder="royal-moroccan-bath"
+          hint="حروف إنجليزية صغيرة وأرقام وشرطات (kebab-case)"
+          value={form.slug}
+          onChange={(e) => set('slug', e.target.value)}
+          error={errors.slug}
+        />
+        <Select
+          label="التصنيف"
+          requiredMark
+          placeholder="اختاري التصنيف"
+          value={form.categoryId}
+          onChange={(v) => set('categoryId', v)}
+          options={categories.map((c) => ({ value: c.id, label: c.nameAr, hint: c.active ? undefined : 'غير مفعّل' }))}
+          error={errors.categoryId}
+        />
+        <Input
+          label="السعر (ر.س، شامل الضريبة)"
+          requiredMark
+          inputMode="decimal"
+          dir="ltr"
+          value={form.price}
+          onChange={(e) => set('price', e.target.value)}
+          error={errors.price}
+        />
+        <Input
+          label="السعر قبل الخصم (ر.س)"
+          optional
+          inputMode="decimal"
+          dir="ltr"
+          hint="اتركيه فارغاً لإلغاء السعر المشطوب"
+          value={form.originalPrice}
+          onChange={(e) => set('originalPrice', e.target.value)}
+          error={errors.originalPrice}
+        />
+        <Input
+          label="المدة (دقيقة)"
+          requiredMark
+          inputMode="numeric"
+          dir="ltr"
+          value={form.durationMinutes}
+          onChange={(e) => set('durationMinutes', e.target.value)}
+          error={errors.durationMinutes}
+        />
+        <Input
+          label="ترتيب العرض"
+          optional
+          inputMode="numeric"
+          dir="ltr"
+          hint="الأصغر يظهر أولاً"
+          value={form.sortOrder}
+          onChange={(e) => set('sortOrder', e.target.value)}
+          error={errors.sortOrder}
+        />
+        <Input
+          label="الوصف المختصر بالعربية"
+          requiredMark
+          value={form.shortDescriptionAr}
+          onChange={(e) => set('shortDescriptionAr', e.target.value)}
+          error={errors.shortDescriptionAr}
+        />
+        <Input
+          label="الوصف المختصر بالإنجليزية"
+          optional
+          dir="ltr"
+          value={form.shortDescriptionEn}
+          onChange={(e) => set('shortDescriptionEn', e.target.value)}
+          error={errors.shortDescriptionEn}
+        />
+        <Textarea
+          label="الوصف الكامل بالعربية"
+          requiredMark
+          rows={4}
+          value={form.descriptionAr}
+          onChange={(e) => set('descriptionAr', e.target.value)}
+          error={errors.descriptionAr}
+        />
+        <Textarea
+          label="الوصف الكامل بالإنجليزية"
+          optional
+          rows={4}
+          dir="ltr"
+          value={form.descriptionEn}
+          onChange={(e) => set('descriptionEn', e.target.value)}
+          error={errors.descriptionEn}
+        />
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden
+            className="mt-[30px] w-10 h-10 shrink-0 rounded-[8px] border border-[#F3E8EC]"
+            style={{ backgroundColor: swatchValid ? form.accentColor.trim() : 'transparent' }}
+          />
+          <Input
+            containerClassName="flex-1"
+            label="لون التمييز"
+            dir="ltr"
+            placeholder="#CF3A69"
+            value={form.accentColor}
+            onChange={(e) => set('accentColor', e.target.value)}
+            error={errors.accentColor}
+          />
+        </div>
+        <div className="flex flex-col justify-end gap-3 pb-1">
+          <Switch checked={form.popular} onChange={(v) => set('popular', v)} label="الأكثر طلباً" />
+          <Switch checked={form.active} onChange={(v) => set('active', v)} label="الخدمة مفعّلة ومعروضة في المتجر" />
+        </div>
+      </form>
+    </Modal>
+  );
+}

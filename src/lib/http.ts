@@ -21,6 +21,9 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   AUTH_ACCOUNT_DISABLED: 'هذا الحساب موقوف',
   CITY_NOT_FOUND: 'المدينة غير موجودة',
   BRANCH_NOT_FOUND: 'الفرع غير موجود',
+  SERVICE_NOT_FOUND: 'الخدمة غير موجودة',
+  SERVICE_SLUG_TAKEN: 'هذا الرابط المختصر مستخدم لخدمة أخرى',
+  CATEGORY_NOT_FOUND: 'التصنيف غير موجود',
 };
 
 export class ApiError extends Error {
