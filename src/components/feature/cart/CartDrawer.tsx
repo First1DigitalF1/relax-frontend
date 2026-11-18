@@ -1,0 +1,153 @@
+import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/src/components/ui/Button';
+import { Drawer } from '@/src/components/ui/Drawer';
+import { useServices } from '@/src/hooks/useServices';
+import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { useCartStore } from '@/src/stores/cartStore';
+
+export function CartDrawer() {
+  const navigate = useNavigate();
+  const { items, drawerOpen, setDrawerOpen, removeItem, updateQuantity, addService } = useCartStore();
+  const { data: services = [] } = useServices();
+
+  const trendingServices = services.filter((s) => s.popular).slice(0, 3);
+  const totalAmount = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const totalMinutes = items.reduce((sum, item) => sum + item.durationMinutes * item.quantity, 0);
+
+  return (
+    <Drawer
+      open={drawerOpen}
+      onClose={() => setDrawerOpen(false)}
+      title="سلة الحجز"
+      subtitle={items.length > 0 ? `${items.length} جلسات مختارة · ${formatDuration(totalMinutes)}` : 'اختاري لحظات دلالك'}
+      side="end"
+      size="md"
+      footer={
+        items.length > 0 ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-[15px] font-bold text-[#2B151F]">
+              <span>الإجمالي التقديري</span>
+              <span className="text-[#CF3A69] tabular-nums">{formatCurrency(totalAmount)}</span>
+            </div>
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              iconEnd={<ArrowLeft className="w-4 h-4" />}
+              onClick={() => {
+                setDrawerOpen(false);
+                navigate('/booking');
+              }}
+            >
+              إتمام الحجز واختيار الموعد
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      {items.length === 0 ? (
+        <div className="py-6 flex flex-col items-center text-center">
+          {/* Signature Empty Cart Magic Illustration */}
+          <div className="w-24 h-24 rounded-full bg-[#FFF9FA] border border-[#F4D4DE] flex items-center justify-center mb-4">
+            <svg viewBox="0 0 80 80" className="w-14 h-14 text-[#CF3A69]" fill="none">
+              <rect x="14" y="14" width="52" height="52" rx="14" stroke="#F4D4DE" strokeWidth="2" transform="rotate(8 40 40)" />
+              <path
+                d="M40 22C43 29 49 33 56 40C49 47 43 51 40 58C37 51 31 47 24 40C31 33 37 29 40 22Z"
+                fill="#F4D4DE"
+                fillOpacity="0.55"
+                stroke="currentColor"
+                strokeWidth="1.75"
+              />
+              <circle cx="40" cy="40" r="4" fill="currentColor" />
+            </svg>
+          </div>
+          <h3 className="text-[20px] font-bold text-[#2B151F]">سلتك فارغة</h3>
+          <p className="text-[13px] text-[#8E717D] mt-1 mb-6">اختاري جلستك المفضلة من الخدمات الأكثر طلباً</p>
+
+          <div className="w-full space-y-2.5 text-start">
+            {trendingServices.map((srv) => (
+              <div
+                key={srv.id}
+                className="p-3.5 rounded-[12px] border border-[#F3E8EC] bg-white hover:border-[#CF3A69]/40 hover:-translate-y-[1px] transition-all flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="text-[14px] font-bold text-[#2B151F] truncate">{srv.nameAr}</div>
+                  <div className="text-[12px] text-[#8E717D] tabular-nums">
+                    {formatDuration(srv.durationMinutes)} · {formatCurrency(srv.price, false)}
+                  </div>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  iconStart={<Sparkles className="w-3.5 h-3.5 text-[#CF3A69]" />}
+                  onClick={() => addService(srv)}
+                >
+                  أضيفي
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="p-4 rounded-[12px] border border-[#F3E8EC] bg-[#FEFCFD] space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-[8px] bg-[#F4D4DE]/45 text-[#CF3A69] flex items-center justify-center shrink-0">
+                    <ShoppingBag className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-[#2B151F]">{item.name}</div>
+                    <div className="text-[12px] text-[#8E717D] tabular-nums">
+                      {formatDuration(item.durationMinutes)}
+                      {item.addons.length > 0 ? ` · ${item.addons.length} إضافات` : ''}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`حذف ${item.name}`}
+                  onClick={() => removeItem(item.id)}
+                  className="text-[#8E717D] hover:text-[#EF4444] transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-[#F3E8EC]">
+                <div className="inline-flex items-center gap-2 border border-[#F3E8EC] bg-white rounded-[8px] px-1.5 py-1">
+                  <button
+                    type="button"
+                    aria-label="إنقاص الكمية"
+                    onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#5A3F4B] hover:bg-[#FFF9FA] cursor-pointer"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="w-6 text-center text-[13px] font-bold tabular-nums">{item.quantity}</span>
+                  <button
+                    type="button"
+                    aria-label="زيادة الكمية"
+                    onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#5A3F4B] hover:bg-[#FFF9FA] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <span className="text-[14px] font-bold text-[#2B151F] tabular-nums">
+                  {formatCurrency(item.unitPrice * item.quantity)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Drawer>
+  );
+}

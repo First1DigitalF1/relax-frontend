@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+# env files: never commit secrets
+.env
+.env.*
+!.env.example
+# AI Studio scratch artifacts
+.aistudio/
+# Large unused WhatsApp videos from AI Studio (~386MB), not referenced by src
+public/assets/aistudio/

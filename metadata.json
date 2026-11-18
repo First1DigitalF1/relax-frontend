@@ -1,0 +1,6 @@
+{
+  "name": "Let's Relax — سبا منزلي فاخر للسيدات",
+  "description": "منصة ليتس ريلاكس المتكاملة لحجز جلسات السبا المنزلي الفاخرة للسيدات في المملكة العربية السعودية وإدارة الحجوزات والعمليات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
