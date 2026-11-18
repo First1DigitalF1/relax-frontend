@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type ServiceInput } from '@/src/lib/api';
+import { api, type ServiceCategoryInput, type ServiceInput } from '@/src/lib/api';
 
 export function useServices() {
   return useQuery({
@@ -20,6 +20,31 @@ export function useServiceCategories() {
   return useQuery({
     queryKey: ['service-categories'],
     queryFn: () => api.getServiceCategories(),
+  });
+}
+
+/** Admin: create a category when `id` is undefined, otherwise patch it. Refreshes categories and services. */
+export function useSaveServiceCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ServiceCategoryInput | Partial<ServiceCategoryInput> }) =>
+      id ? api.updateServiceCategory(id, input) : api.createServiceCategory(input as ServiceCategoryInput),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['service-categories'] });
+      // Category names are shown on services.
+      void queryClient.invalidateQueries({ queryKey: ['services'] });
+    },
+  });
+}
+
+/** Admin: save the full category order. */
+export function useReorderServiceCategories() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.reorderServiceCategories(ids),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['service-categories'] });
+    },
   });
 }
 

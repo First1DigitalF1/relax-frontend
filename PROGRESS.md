@@ -6,6 +6,29 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 4: service category management (2026-11-18)
+- **AdminServicesPage** has a new **"التصنيفات"** tab (`CategoriesPanel`), between services and packages:
+  - Lists all categories, inactive included (dimmed, "غير مفعّل" badge), each with its slug and "N مفعّلة من M خدمات".
+  - A quick activate/deactivate switch per row. It is disabled while a toggle is saving. A refusal shows the Arabic `CATEGORY_HAS_ACTIVE_SERVICES` message.
+  - Up/down ordering with an explicit "حفظ الترتيب" / "تراجع" bar, so nothing is saved by accident and repeated saves are blocked.
+  - "الخدمات" opens the services tab filtered to that category, which lets admins inspect services in inactive categories too.
+  - "تعديل" opens `CategoryFormModal`.
+- **CategoryFormModal** (add and edit):
+  - Arabic name (required), English name (optional), slug (kebab hint), active switch. When the category has active services, the switch explains it cannot be deactivated yet.
+  - Client checks and API codes give Arabic field messages: `VALIDATION_FAILED`, `CATEGORY_SLUG_TAKEN` on the slug, `CATEGORY_HAS_ACTIVE_SERVICES` on the switch.
+  - Only changed fields are sent. Loading state, Arabic toasts, discard confirmation, and the categories and services lists refresh after saving.
+  - **Not included:** descriptions (no schema columns) and images (a separate media slice).
+- **Service form:** a `CATEGORY_INACTIVE` error (an active service in an inactive category) is shown on the category field.
+- **Data layer:**
+  - `api.createServiceCategory`, `api.updateServiceCategory` and `api.reorderServiceCategories` work against the real API and the mock. Hooks: `useSaveServiceCategory` and `useReorderServiceCategories`.
+  - The mock now stores `serviceCategories` in the localStorage db. It is derived from the mock services with the backend seed slugs and English names; older saved states derive it from their saved services. The mock applies the same rules as the API: slug unique, refuse deactivation with active services, refuse an active service in an inactive category, full-list reorder. Renaming a category updates the name shown on its services; the link is kept by id.
+- **Storefront:** unchanged. It reads `/services`, which now also hides services in inactive categories. The service filters on the public pages and in admin still group by the service's category name.
+- **Verified:**
+  - `npx tsc --noEmit` and `npm run build` (exit 0).
+  - **Mock-mode check: 11 passed, 0 failed.** A scratchpad script loaded the real `src/lib/api.ts` through the project's own Vite (`ssrLoadModule`), with an in-memory localStorage and the real-API flag off. It covered: category helpers (validation messages, patch diff, ordering), seeded categories and counts, create and duplicate slug, refused deactivation with no service changes, deactivating an empty category, `CATEGORY_INACTIVE` for an active service, rename propagation without reassignment, reorder and mismatch, unknown id, and an S3B add-on regression.
+  - The backend smoke test covers the real API (40/40).
+- **Not verified:** clicking through in a browser (the tool is blocked, see W0).
+
 ## W1 Slice 3B: add-ons management (2026-11-18)
 - **ServiceFormModal** has a new "الإضافات الاختيارية" section (`AddonsEditor`). For each add-on:
   - Arabic name and description (required); English name and description (optional).

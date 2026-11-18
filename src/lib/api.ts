@@ -168,6 +168,8 @@ interface DatabaseState {
   cities: City[];
   branches: Branch[];
   services: SpaService[];
+  /** Mock service categories (W1 S4). */
+  serviceCategories: ServiceCategory[];
   packages: SpaPackage[];
   reviews: Review[];
   coupons: Coupon[];
@@ -222,6 +224,7 @@ function createInitialState(): DatabaseState {
     cities: structuredClone(SEED_CITIES),
     branches: structuredClone(SEED_BRANCHES),
     services: structuredClone(SEED_SERVICES),
+    serviceCategories: initialMockCategories(SEED_SERVICES),
     packages: structuredClone(SEED_PACKAGES),
     reviews: structuredClone(SEED_REVIEWS),
     coupons: structuredClone(SEED_COUPONS),
@@ -340,6 +343,10 @@ function loadState(): DatabaseState {
         clients: mergedClients,
         staff: mergedStaff,
         reviews: mergedReviews,
+        // Older saved states have no categories yet: derive them from the saved services.
+        serviceCategories: Array.isArray(parsed.serviceCategories)
+          ? parsed.serviceCategories
+          : initialMockCategories(Array.isArray(parsed.services) ? parsed.services : initial.services),
         themeConfig:
           parsed.themeConfig && typeof parsed.themeConfig === 'object'
             ? { ...initial.themeConfig, ...parsed.themeConfig }
@@ -488,6 +495,15 @@ function fromApiCity(c: ApiCity): City {
   return { ...c, nameEn: c.nameEn ?? '' };
 }
 
+/** Body for POST/PATCH /service-categories. */
+export interface ServiceCategoryInput {
+  slug: string;
+  nameAr: string;
+  nameEn: string | null;
+  active: boolean;
+  sortOrder?: number;
+}
+
 /** Body for POST/PATCH /services (service scalars + categoryId only). Prices are SAR, VAT-inclusive. */
 export interface ServiceInput {
   slug: string;
@@ -508,16 +524,62 @@ export interface ServiceInput {
   sortOrder?: number;
 }
 
-/** Mock categories: derived from the mock services (id = Arabic name, since mock services have no categoryId). */
+/**
+ * Initial mock categories, derived from the mock services. The id is the Arabic name because mock services
+ * reference their category by that text (`categoryId ?? category`). Slugs/English names match the backend seed.
+ * Runs during module load (via loadState), so it must not depend on module-level consts declared later.
+ */
+function initialMockCategories(services: SpaService[]): ServiceCategory[] {
+  const seed: Record<string, { slug: string; nameEn: string }> = {
+    'الحمام الملكي': { slug: 'royal-bath', nameEn: 'Royal Bath' },
+    'المساج العلاجي': { slug: 'therapeutic-massage', nameEn: 'Therapeutic Massage' },
+    'رعاية الأمومة': { slug: 'maternity-care', nameEn: 'Maternity Care' },
+    'العناية بالبشرة': { slug: 'skin-care', nameEn: 'Skin Care' },
+    'العلاج العطري': { slug: 'aromatherapy', nameEn: 'Aromatherapy' },
+  };
+  const names = Array.from(new Set(services.map((s) => s.category)));
+  return names.map((name, i) => ({
+    id: name,
+    slug: seed[name]?.slug ?? `category-${i + 1}`,
+    nameAr: name,
+    nameEn: seed[name]?.nameEn ?? null,
+    sortOrder: i + 1,
+    active: true,
+  }));
+}
+
+/** Mock: which category a service belongs to. */
+const mockCategoryIdOf = (s: SpaService) => s.categoryId ?? s.category;
+
+/** Mock categories in display order, with the same service counts the admin API returns. */
 function mockServiceCategories(): ServiceCategory[] {
-  const names = Array.from(new Set(db.services.map((s) => s.category)));
-  return names.map((name, i) => ({ id: name, slug: name, nameAr: name, nameEn: null, sortOrder: i + 1, active: true }));
+  return [...db.serviceCategories]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((c) => {
+      const inCategory = db.services.filter((s) => mockCategoryIdOf(s) === c.id);
+      return { ...c, servicesCount: inCategory.length, activeServicesCount: inCategory.filter((s) => s.active).length };
+    });
+}
+
+function mockCategoryFields(input: Partial<ServiceCategoryInput>, id?: string): Partial<ServiceCategory> {
+  const out: Partial<ServiceCategory> = {};
+  if (input.slug !== undefined) {
+    if (db.serviceCategories.some((c) => c.slug === input.slug && c.id !== id)) throw new ApiError('CATEGORY_SLUG_TAKEN', 409);
+    out.slug = input.slug;
+  }
+  if (input.nameAr !== undefined) out.nameAr = input.nameAr.trim();
+  if (input.nameEn !== undefined) out.nameEn = input.nameEn?.trim() || null;
+  if (input.sortOrder !== undefined) out.sortOrder = input.sortOrder;
+  if (input.active !== undefined) out.active = input.active;
+  return out;
 }
 
 function mockServiceFields(input: ServiceInput, id?: string): Partial<SpaService> {
   if (db.services.some((s) => s.slug === input.slug && s.id !== id)) throw new ApiError('SERVICE_SLUG_TAKEN', 409);
-  const category = mockServiceCategories().find((c) => c.id === input.categoryId);
+  const category = db.serviceCategories.find((c) => c.id === input.categoryId);
   if (!category) throw new ApiError('CATEGORY_NOT_FOUND', 400);
+  // Same rule as the API: an active service must belong to an active category.
+  if (input.active && !category.active) throw new ApiError('CATEGORY_INACTIVE', 400);
   return {
     slug: input.slug,
     category: category.nameAr,
@@ -1970,9 +2032,65 @@ export const api = {
     return structuredClone(db.services);
   },
 
+  /** Admin token: all categories + counts; anonymous: active only (real API). Mock: all + counts. */
   async getServiceCategories(): Promise<ServiceCategory[]> {
     if (USE_REAL_API) return http<ServiceCategory[]>('GET', '/service-categories');
     await sleep(80);
+    return mockServiceCategories();
+  },
+
+  async createServiceCategory(input: ServiceCategoryInput): Promise<ServiceCategory> {
+    if (USE_REAL_API) return http<ServiceCategory>('POST', '/service-categories', input);
+    await sleep(120);
+    const category: ServiceCategory = {
+      id: createId('cat'),
+      slug: '',
+      nameAr: '',
+      nameEn: null,
+      sortOrder: Math.max(0, ...db.serviceCategories.map((c) => c.sortOrder)) + 1,
+      active: true,
+      ...mockCategoryFields(input),
+    };
+    db.serviceCategories.push(category);
+    persist();
+    return mockServiceCategories().find((c) => c.id === category.id)!;
+  },
+
+  /** Partial update. Deactivating a category with active services fails with CATEGORY_HAS_ACTIVE_SERVICES. */
+  async updateServiceCategory(id: string, patch: Partial<ServiceCategoryInput>): Promise<ServiceCategory> {
+    if (USE_REAL_API) return http<ServiceCategory>('PATCH', `/service-categories/${encodeURIComponent(id)}`, patch);
+    await sleep(120);
+    const category = db.serviceCategories.find((c) => c.id === id);
+    if (!category) throw new ApiError('CATEGORY_NOT_FOUND', 404);
+    if (patch.active === false && category.active) {
+      const activeServiceIds = db.services.filter((s) => mockCategoryIdOf(s) === id && s.active).map((s) => s.id);
+      if (activeServiceIds.length > 0) {
+        throw new ApiError('CATEGORY_HAS_ACTIVE_SERVICES', 409, { activeServiceCount: activeServiceIds.length, activeServiceIds });
+      }
+    }
+    Object.assign(category, mockCategoryFields(patch, id));
+    // Mock services carry the category name as text; keep it in sync (the link stays by id).
+    db.services.forEach((s) => {
+      if (mockCategoryIdOf(s) === id) {
+        s.categoryId = id;
+        s.category = category.nameAr;
+      }
+    });
+    persist();
+    return mockServiceCategories().find((c) => c.id === id)!;
+  },
+
+  /** Full display order of all categories. */
+  async reorderServiceCategories(ids: string[]): Promise<ServiceCategory[]> {
+    if (USE_REAL_API) return http<ServiceCategory[]>('PUT', '/service-categories/order', { ids });
+    await sleep(120);
+    if (ids.length !== db.serviceCategories.length || !db.serviceCategories.every((c) => ids.includes(c.id))) {
+      throw new ApiError('CATEGORY_ORDER_MISMATCH', 400);
+    }
+    db.serviceCategories.forEach((c) => {
+      c.sortOrder = ids.indexOf(c.id) + 1;
+    });
+    persist();
     return mockServiceCategories();
   },
 

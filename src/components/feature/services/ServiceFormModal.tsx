@@ -56,7 +56,7 @@ function constraintMessage(field: string, codes: string[]): string {
 function serverFieldErrors(err: unknown): FieldErrors {
   if (!(err instanceof ApiError)) return {};
   if (err.code === 'SERVICE_SLUG_TAKEN') return { slug: err.message };
-  if (err.code === 'CATEGORY_NOT_FOUND') return { categoryId: err.message };
+  if (err.code === 'CATEGORY_NOT_FOUND' || err.code === 'CATEGORY_INACTIVE') return { categoryId: err.message };
   if (err.code !== 'VALIDATION_FAILED') return {};
   return Object.fromEntries(Object.entries(err.fieldErrors).map(([f, codes]) => [f, constraintMessage(f, codes)]));
 }

@@ -158,6 +158,9 @@ export interface ServiceCategory {
   nameEn: string | null;
   sortOrder: number;
   active: boolean;
+  /** Admin responses only (W1 S4): services in this category, all / active. */
+  servicesCount?: number;
+  activeServicesCount?: number;
 }
 
 export interface SpaPackage {

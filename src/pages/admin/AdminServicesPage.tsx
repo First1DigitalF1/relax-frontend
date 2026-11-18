@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Clock, Package, Pencil, Plus, Sparkles, Star } from 'lucide-react';
+import { CategoriesPanel } from '@/src/components/feature/services/CategoriesPanel';
+import { CategoryFormModal } from '@/src/components/feature/services/CategoryFormModal';
 import { ServiceFormModal } from '@/src/components/feature/services/ServiceFormModal';
 import { localizedHighlights } from '@/src/components/feature/services/highlights';
 import { useUiStore } from '@/src/stores/uiStore';
@@ -10,9 +12,9 @@ import { Input } from '@/src/components/ui/Input';
 import { Modal } from '@/src/components/ui/Modal';
 import { Skeleton } from '@/src/components/ui/Skeleton';
 import { Tabs } from '@/src/components/ui/Tabs';
-import { usePackages, useServices } from '@/src/hooks/useServices';
+import { usePackages, useServiceCategories, useServices } from '@/src/hooks/useServices';
 import { formatCurrency } from '@/src/lib/formatters';
-import type { SpaService } from '@/src/types/domain';
+import type { ServiceCategory, SpaService } from '@/src/types/domain';
 
 export function AdminServicesPage() {
   const [tab, setTab] = useState('services');
@@ -20,9 +22,11 @@ export function AdminServicesPage() {
   const [category, setCategory] = useState('ALL');
   const [selectedService, setSelectedService] = useState<SpaService | null>(null);
   const [serviceForm, setServiceForm] = useState<{ open: boolean; service?: SpaService }>({ open: false });
+  const [categoryForm, setCategoryForm] = useState<{ open: boolean; category?: ServiceCategory }>({ open: false });
   const locale = useUiStore((s) => s.locale);
 
   const { data: services = [], isLoading: loadingServices } = useServices();
+  const { data: serviceCategories = [] } = useServiceCategories();
   const { data: packages = [], isLoading: loadingPackages } = usePackages();
 
   const categories = ['ALL', ...Array.from(new Set(services.map((s) => s.category)))];
@@ -50,6 +54,11 @@ export function AdminServicesPage() {
             إضافة خدمة
           </Button>
         )}
+        {tab === 'categories' && (
+          <Button variant="primary" iconStart={<Plus className="w-4 h-4" />} onClick={() => setCategoryForm({ open: true })}>
+            إضافة تصنيف
+          </Button>
+        )}
       </div>
 
       <Tabs
@@ -57,9 +66,20 @@ export function AdminServicesPage() {
         onChange={setTab}
         items={[
           { id: 'services', label: 'الخدمات الفردية', count: services.length },
+          { id: 'categories', label: 'التصنيفات', count: serviceCategories.length },
           { id: 'packages', label: 'باقات السبا', count: packages.length },
         ]}
       />
+
+      {tab === 'categories' && (
+        <CategoriesPanel
+          onEdit={(c) => setCategoryForm({ open: true, category: c })}
+          onShowServices={(c) => {
+            setCategory(c.nameAr);
+            setTab('services');
+          }}
+        />
+      )}
 
       {tab === 'services' && (
         <>
@@ -276,6 +296,9 @@ export function AdminServicesPage() {
 
       {serviceForm.open && (
         <ServiceFormModal service={serviceForm.service} onClose={() => setServiceForm({ open: false })} />
+      )}
+      {categoryForm.open && (
+        <CategoryFormModal category={categoryForm.category} onClose={() => setCategoryForm({ open: false })} />
       )}
     </div>
   );
