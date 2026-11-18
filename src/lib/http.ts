@@ -14,6 +14,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   FORBIDDEN: 'لا تملكين صلاحية لهذا الإجراء',
   NOT_FOUND: 'العنصر المطلوب غير موجود',
   CONFLICT: 'هذا العنصر موجود مسبقاً',
+  RATE_LIMITED: 'محاولات كثيرة، يرجى الانتظار دقيقة ثم المحاولة مجدداً',
   INTERNAL_ERROR: 'حدث خطأ غير متوقع، حاولي مرة أخرى',
   NETWORK_ERROR: 'تعذر الاتصال بالخادم',
   AUTH_INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
@@ -31,6 +32,16 @@ export class ApiError extends Error {
     // `message` is the Arabic text so existing UI that shows `error.message` keeps working.
     super(ERROR_MESSAGES_AR[code] ?? ERROR_MESSAGES_AR.INTERNAL_ERROR);
     this.name = 'ApiError';
+  }
+
+  /**
+   * For VALIDATION_FAILED: field path -> constraint codes, e.g. { phone: ['matches'], 'neighborhoods.0.nameAr': ['minLength'] }.
+   * Pages turn these into their own Arabic messages.
+   */
+  get fieldErrors(): Record<string, string[]> {
+    const fields = (this.details as { fields?: { field: string; errors: string[] }[] } | undefined)?.fields;
+    if (!Array.isArray(fields)) return {};
+    return Object.fromEntries(fields.map((f) => [f.field, f.errors]));
   }
 }
 

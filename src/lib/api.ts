@@ -38,7 +38,7 @@ import { SEED_REVIEWS } from '@/src/data/reviews';
 import { SEED_SERVICES } from '@/src/data/services';
 import { SEED_CLIENTS, SEED_DRIVERS, SEED_STAFF } from '@/src/data/users';
 import { getClientSegment } from '@/src/lib/constants';
-import { http, USE_REAL_API } from '@/src/lib/http';
+import { ApiError, http, USE_REAL_API } from '@/src/lib/http';
 import { createId, sleep } from '@/src/lib/utils';
 import type {
   BookingsFilterParams,
@@ -451,6 +451,63 @@ function persist(): void {
   } catch {
     // Ignore storage quota errors gracefully
   }
+}
+
+/** Body for POST/PATCH /cities. `neighborhoods` replaces the full list. */
+export interface CityInput {
+  nameAr: string;
+  nameEn: string;
+  deliveryFee: number;
+  active: boolean;
+  neighborhoods: { nameAr: string; nameEn?: string }[];
+}
+
+/** Body for POST/PATCH /branches. Phone in E.164 (+966...). */
+export interface BranchInput {
+  cityId: string;
+  nameAr: string;
+  nameEn: string;
+  phone: string;
+  addressAr: string;
+  addressEn: string;
+  workingHoursSummaryAr: string;
+  workingHoursSummaryEn: string;
+  active: boolean;
+}
+
+type ApiCity = Omit<City, 'nameEn'> & { nameEn: string | null };
+
+/** English is optional in the DB; keep it empty (not Arabic) so edit forms show the real value. */
+function fromApiCity(c: ApiCity): City {
+  return { ...c, nameEn: c.nameEn ?? '' };
+}
+
+function mockCityFields(input: CityInput): Omit<City, 'id' | 'branchesCount'> {
+  return {
+    nameAr: input.nameAr.trim(),
+    nameEn: input.nameEn.trim(),
+    active: input.active,
+    deliveryFee: Math.round(input.deliveryFee * 100) / 100,
+    neighborhoods: input.neighborhoods.map((n) => n.nameAr.trim()),
+    neighborhoodItems: input.neighborhoods.map((n) => ({ nameAr: n.nameAr.trim(), nameEn: n.nameEn?.trim() || null })),
+  };
+}
+
+function mockBranchFields(input: BranchInput): Omit<Branch, 'id' | 'staffCount'> {
+  const city = db.cities.find((c) => c.id === input.cityId);
+  if (!city) throw new ApiError('CITY_NOT_FOUND', 400);
+  return {
+    cityId: input.cityId,
+    cityName: city.nameAr,
+    nameAr: input.nameAr.trim(),
+    nameEn: input.nameEn.trim() || null,
+    phone: input.phone,
+    address: input.addressAr.trim(),
+    addressEn: input.addressEn.trim() || null,
+    workingHoursSummary: input.workingHoursSummaryAr.trim(),
+    workingHoursSummaryEn: input.workingHoursSummaryEn.trim() || null,
+    active: input.active,
+  };
 }
 
 function paginate<T>(items: T[], page = 1, pageSize = 10): PaginatedResult<T> {
@@ -1695,14 +1752,58 @@ export const api = {
         http<(Omit<City, 'nameEn'> & { nameEn: string | null })[]>('GET', '/cities'),
         http<Branch[]>('GET', '/branches'),
       ]);
-      // English is optional in the DB; fall back to Arabic until translations are filled in.
-      return { cities: cities.map((c) => ({ ...c, nameEn: c.nameEn ?? c.nameAr })), branches };
+      return { cities: cities.map(fromApiCity), branches };
     }
     await sleep(120);
     return {
       cities: structuredClone(db.cities),
       branches: structuredClone(db.branches),
     };
+  },
+
+  async createCity(input: CityInput): Promise<City> {
+    if (USE_REAL_API) return fromApiCity(await http<ApiCity>('POST', '/cities', input));
+    await sleep(160);
+    const city: City = { id: createId('city'), branchesCount: 0, ...mockCityFields(input) };
+    db.cities.push(city);
+    persist();
+    return structuredClone(city);
+  },
+
+  async updateCity(id: string, input: CityInput): Promise<City> {
+    if (USE_REAL_API) {
+      return fromApiCity(await http<ApiCity>('PATCH', `/cities/${encodeURIComponent(id)}`, input));
+    }
+    await sleep(160);
+    const city = db.cities.find((c) => c.id === id);
+    if (!city) throw new ApiError('CITY_NOT_FOUND', 404);
+    Object.assign(city, mockCityFields(input));
+    db.branches.forEach((b) => {
+      if (b.cityId === id) b.cityName = city.nameAr;
+    });
+    persist();
+    return structuredClone(city);
+  },
+
+  async createBranch(input: BranchInput): Promise<Branch> {
+    if (USE_REAL_API) return http<Branch>('POST', '/branches', input);
+    await sleep(160);
+    const branch: Branch = { id: createId('branch'), staffCount: 0, ...mockBranchFields(input) };
+    db.branches.push(branch);
+    const city = db.cities.find((c) => c.id === input.cityId);
+    if (city) city.branchesCount += 1;
+    persist();
+    return structuredClone(branch);
+  },
+
+  async updateBranch(id: string, input: BranchInput): Promise<Branch> {
+    if (USE_REAL_API) return http<Branch>('PATCH', `/branches/${encodeURIComponent(id)}`, input);
+    await sleep(160);
+    const branch = db.branches.find((b) => b.id === id);
+    if (!branch) throw new ApiError('BRANCH_NOT_FOUND', 404);
+    Object.assign(branch, mockBranchFields(input));
+    persist();
+    return structuredClone(branch);
   },
 
   async toggleBranchActive(id: string): Promise<Branch> {

@@ -55,17 +55,24 @@ export interface City {
   deliveryFee: number;
   branchesCount: number;
   neighborhoods: string[];
+  /** Bilingual neighborhoods (real API; the mock fills it on edit). */
+  neighborhoodItems?: { nameAr: string; nameEn?: string | null }[];
 }
 
 export interface Branch {
   id: string;
   nameAr: string;
+  nameEn?: string | null;
   cityId: string;
   cityName: string;
   phone: string;
+  /** Arabic address. */
   address: string;
+  addressEn?: string | null;
   active: boolean;
+  /** Arabic working hours summary. */
   workingHoursSummary: string;
+  workingHoursSummaryEn?: string | null;
   staffCount: number;
 }
 
