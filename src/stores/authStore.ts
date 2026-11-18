@@ -1,10 +1,20 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { SEED_USERS } from '@/src/data/users';
+import { ApiError, configureHttpAuth, http, USE_REAL_API } from '@/src/lib/http';
 import type { UserAccount, UserRole } from '@/src/types/domain';
+
+interface LoginResponse {
+  accessToken: string;
+  user: { id: string; name: string; email: string | null; phone: string | null; role: UserRole };
+}
 
 interface AuthState {
   user: UserAccount | null;
+  /** JWT from the real API (only when VITE_USE_REAL_API=true). */
+  accessToken: string | null;
+  /** Real backend login (admin). Used by AdminLoginPage when USE_REAL_API is on. */
+  loginWithEmailRemote: (email: string, password: string, expectedRole?: UserRole) => Promise<{ ok: boolean; error?: string }>;
   loginWithEmail: (email: string, password: string, expectedRole?: UserRole) => { ok: boolean; error?: string };
   loginClientByPhone: (phone: string) => { ok: boolean; user?: UserAccount; error?: string };
   quickSignInAs: (role: UserRole, emailOrPhone?: string) => void;
@@ -15,7 +25,29 @@ interface AuthState {
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
-      user: SEED_USERS[0] ?? null,
+      // With the real API nobody is signed in by default; the mock keeps the demo admin.
+      user: USE_REAL_API ? null : (SEED_USERS[0] ?? null),
+      accessToken: null,
+
+      async loginWithEmailRemote(email, password, expectedRole) {
+        try {
+          const res = await http<LoginResponse>('POST', '/auth/login', { email: email.trim(), password });
+          if (expectedRole && res.user.role !== expectedRole) {
+            return { ok: false, error: new ApiError('FORBIDDEN', 403).message };
+          }
+          const user: UserAccount = {
+            id: res.user.id,
+            name: res.user.name,
+            email: res.user.email ?? '',
+            phone: res.user.phone ?? '',
+            role: res.user.role,
+          };
+          set({ user, accessToken: res.accessToken });
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : undefined };
+        }
+      },
 
       loginWithEmail(email, password, expectedRole) {
         const normalized = email.trim().toLowerCase();
@@ -54,6 +86,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       quickSignInAs(role, emailOrPhone) {
+        // Demo shortcut must not bypass real authentication for admin.
+        if (USE_REAL_API && role === 'ADMIN') return;
         const match =
           SEED_USERS.find(
             (u) => u.role === role && (!emailOrPhone || u.email === emailOrPhone || u.phone === emailOrPhone)
@@ -64,7 +98,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout() {
-        set({ user: null });
+        set({ user: null, accessToken: null });
       },
 
       updateProfile(patch) {
@@ -75,6 +109,19 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'lets_relax_auth_v1',
+      // With the real API, drop a persisted mock admin session that has no token.
+      merge: (persisted, current) => {
+        const merged = { ...current, ...(persisted as Partial<AuthState>) };
+        if (USE_REAL_API && merged.user?.role === 'ADMIN' && !merged.accessToken) {
+          merged.user = null;
+        }
+        return merged;
+      },
     }
   )
 );
+
+configureHttpAuth({
+  getToken: () => useAuthStore.getState().accessToken,
+  onUnauthenticated: () => useAuthStore.getState().logout(),
+});

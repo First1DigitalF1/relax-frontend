@@ -1,0 +1,71 @@
+/**
+ * Minimal HTTP client for the real backend (NestJS, /api/v1).
+ * Enabled per call site with `USE_REAL_API` (env `VITE_USE_REAL_API=true`); otherwise the mock in api.ts is used.
+ * The API returns error codes, never sentences; this file maps codes to Arabic UI messages.
+ */
+
+export const USE_REAL_API = import.meta.env.VITE_USE_REAL_API === 'true';
+
+const API_BASE = String(import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/+$/, '');
+
+const ERROR_MESSAGES_AR: Record<string, string> = {
+  VALIDATION_FAILED: 'البيانات المدخلة غير صحيحة',
+  UNAUTHENTICATED: 'انتهت الجلسة، يرجى تسجيل الدخول من جديد',
+  FORBIDDEN: 'لا تملكين صلاحية لهذا الإجراء',
+  NOT_FOUND: 'العنصر المطلوب غير موجود',
+  CONFLICT: 'هذا العنصر موجود مسبقاً',
+  INTERNAL_ERROR: 'حدث خطأ غير متوقع، حاولي مرة أخرى',
+  NETWORK_ERROR: 'تعذر الاتصال بالخادم',
+  AUTH_INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
+  AUTH_ACCOUNT_DISABLED: 'هذا الحساب موقوف',
+  CITY_NOT_FOUND: 'المدينة غير موجودة',
+  BRANCH_NOT_FOUND: 'الفرع غير موجود',
+};
+
+export class ApiError extends Error {
+  constructor(
+    public readonly code: string,
+    public readonly status: number,
+    public readonly details?: unknown
+  ) {
+    // `message` is the Arabic text so existing UI that shows `error.message` keeps working.
+    super(ERROR_MESSAGES_AR[code] ?? ERROR_MESSAGES_AR.INTERNAL_ERROR);
+    this.name = 'ApiError';
+  }
+}
+
+let getToken: () => string | null = () => null;
+let onUnauthenticated: () => void = () => {};
+
+/** Wired by authStore (avoids a circular import). */
+export function configureHttpAuth(options: { getToken: () => string | null; onUnauthenticated: () => void }): void {
+  getToken = options.getToken;
+  onUnauthenticated = options.onUnauthenticated;
+}
+
+export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError('NETWORK_ERROR', 0);
+  }
+
+  const payload: unknown = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = (payload as { error?: { code?: string; details?: unknown } } | null)?.error;
+    const code = error?.code ?? 'INTERNAL_ERROR';
+    if (res.status === 401 && token) onUnauthenticated();
+    throw new ApiError(code, res.status, error?.details);
+  }
+  return payload as T;
+}

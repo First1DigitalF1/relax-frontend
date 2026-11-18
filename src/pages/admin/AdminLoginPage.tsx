@@ -6,19 +6,27 @@ import { Card } from '@/src/components/ui/Card';
 import { Input } from '@/src/components/ui/Input';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useToast } from '@/src/hooks/useToast';
+import { USE_REAL_API } from '@/src/lib/http';
+import { useAuthStore } from '@/src/stores/authStore';
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { loginWithEmail, quickSignInAs } = useAuth();
+  const loginWithEmailRemote = useAuthStore((s) => s.loginWithEmailRemote);
 
-  const [email, setEmail] = useState('admin@letsrelax.sa');
-  const [password, setPassword] = useState('123456');
+  const [email, setEmail] = useState(USE_REAL_API ? '' : 'admin@letsrelax.sa');
+  const [password, setPassword] = useState(USE_REAL_API ? '' : '123456');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = loginWithEmail(email, password, 'ADMIN');
+    setSubmitting(true);
+    const res = USE_REAL_API
+      ? await loginWithEmailRemote(email, password, 'ADMIN')
+      : loginWithEmail(email, password, 'ADMIN');
+    setSubmitting(false);
     if (!res.ok) {
       setError(res.error ?? 'تعذر تسجيل الدخول');
       return;
@@ -57,11 +65,12 @@ export function AdminLoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               error={error}
             />
-            <Button type="submit" variant="primary" fullWidth size="lg">
+            <Button type="submit" variant="primary" fullWidth size="lg" disabled={submitting}>
               دخول للوحة التحكم
             </Button>
           </form>
 
+          {!USE_REAL_API && (
           <div className="pt-4 border-t border-[#F3E8EC] space-y-2.5 text-center">
             <div className="text-[12px] text-[#8E717D]">أو الدخول السريع بحساب العرض</div>
             <Button
@@ -75,6 +84,7 @@ export function AdminLoginPage() {
               دخول فوري كمديرة النظام
             </Button>
           </div>
+          )}
         </Card>
 
         <div className="text-center text-[13px] text-[#8E717D]">

@@ -38,6 +38,7 @@ import { SEED_REVIEWS } from '@/src/data/reviews';
 import { SEED_SERVICES } from '@/src/data/services';
 import { SEED_CLIENTS, SEED_DRIVERS, SEED_STAFF } from '@/src/data/users';
 import { getClientSegment } from '@/src/lib/constants';
+import { http, USE_REAL_API } from '@/src/lib/http';
 import { createId, sleep } from '@/src/lib/utils';
 import type {
   BookingsFilterParams,
@@ -1689,6 +1690,14 @@ export const api = {
   },
 
   async getCitiesAndBranches(): Promise<{ cities: City[]; branches: Branch[] }> {
+    if (USE_REAL_API) {
+      const [cities, branches] = await Promise.all([
+        http<(Omit<City, 'nameEn'> & { nameEn: string | null })[]>('GET', '/cities'),
+        http<Branch[]>('GET', '/branches'),
+      ]);
+      // English is optional in the DB; fall back to Arabic until translations are filled in.
+      return { cities: cities.map((c) => ({ ...c, nameEn: c.nameEn ?? c.nameAr })), branches };
+    }
     await sleep(120);
     return {
       cities: structuredClone(db.cities),
@@ -1697,6 +1706,10 @@ export const api = {
   },
 
   async toggleBranchActive(id: string): Promise<Branch> {
+    if (USE_REAL_API) {
+      const current = await http<Branch>('GET', `/branches/${encodeURIComponent(id)}`);
+      return http<Branch>('PATCH', `/branches/${encodeURIComponent(id)}`, { active: !current.active });
+    }
     await sleep(140);
     const branch = db.branches.find((b) => b.id === id);
     if (!branch) throw new Error('الفرع غير موجود');
