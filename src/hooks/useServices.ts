@@ -70,6 +70,8 @@ export function useSaveServiceCategory() {
       void queryClient.invalidateQueries({ queryKey: ['service-categories'] });
       // Category names are shown on services.
       void queryClient.invalidateQueries({ queryKey: ['services'] });
+      // A category's active state decides package availability (admin badges, visitor visibility).
+      void queryClient.invalidateQueries({ queryKey: ['packages'] });
     },
   });
 }
@@ -102,6 +104,8 @@ export function useSaveService() {
       id ? api.updateService(id, input) : api.createService(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['services'] });
+      // Packages show their services' names and availability.
+      void queryClient.invalidateQueries({ queryKey: ['packages'] });
     },
   });
 }

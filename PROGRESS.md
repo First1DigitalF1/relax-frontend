@@ -6,6 +6,20 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 5B: CLOSED (2026-11-19)
+Admin package management is done across Steps 1–4: backend `6035782`; frontend `c76510f`, `42ac3d4` and the Step 4 fix.
+
+## W1 Slice 5B, Step 4: integration verification (2026-11-19)
+- **Fix:** `useSaveService` and `useSaveServiceCategory` now also refresh `['packages']`.
+  - Before: after stopping a service or category on the admin services page, the package tab kept showing "ظاهرة في المتجر" with no stopped mark until a reload. The backend already hid the package correctly.
+  - Found by the end-to-end browser run below (failed before the fix, passes after).
+- **End-to-end headless Chrome run against the real API (12/12):**
+  - Admin flows through the UI: create; edit (name and service order); reorder (only the two fixtures swap); refused activation with an Arabic toast; valid activation.
+  - Q1: stopping the included service through the service form hides the package (admin badge, public list, public detail 404) without deactivating it.
+  - Storefront as a visitor.
+- **Fixture:** `zz-step4-package` was created through the UI and left inactive. Cleanup restores the order and `zz-smoke-service`'s state.
+- **Known:** each `npm run test:smoke` run moves `updated_at` on every category row through the Slice 4 category-reorder check; their values are unchanged.
+
 ## W1 Slice 5B, Step 3: admin package management UI (2026-11-19)
 - **Where:** the "باقات السبا" tab of "الخدمات والباقات" (`src/pages/admin/AdminServicesPage.tsx`), plus a header button "إضافة باقة".
 - **`PackagesPanel.tsx`** lists every package, inactive ones included:
