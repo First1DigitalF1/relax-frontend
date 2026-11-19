@@ -20,7 +20,8 @@ export function HomePage() {
   const addPackage = useCartStore((s) => s.addPackage);
 
   const featuredServices = services.slice(0, 6);
-  const cities = citiesData?.cities ?? [];
+  // Storefront: active cities only (also in mock mode and for an admin browsing the storefront).
+  const cities = (citiesData?.cities ?? []).filter((c) => c.active);
 
   return (
     <div>

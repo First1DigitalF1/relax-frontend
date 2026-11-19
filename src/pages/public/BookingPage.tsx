@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Gift, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
+import { AlertBanner } from '@/src/components/ui/AlertBanner';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { DatePicker } from '@/src/components/ui/DatePicker';
@@ -36,8 +37,10 @@ export function BookingPage() {
   const { data: staff = [] } = useStaff();
   const { items: cartItems, clearCart } = useCartStore();
 
-  const cities = citiesData?.cities ?? [];
-  const branches = citiesData?.branches ?? [];
+  // Storefront: active cities, and active branches of active cities only (the API already does this for visitors;
+  // this also covers mock mode and an admin browsing the storefront).
+  const cities = (citiesData?.cities ?? []).filter((c) => c.active);
+  const branches = (citiesData?.branches ?? []).filter((b) => b.active && cities.some((c) => c.id === b.cityId));
 
   const [step, setStep] = useState(1);
   // null = no service selected (the selected card was clicked again). Only SERVICE cart items preselect a service;
@@ -70,7 +73,9 @@ export function BookingPage() {
   const service =
     selectedServiceId === null ? undefined : (services.find((s) => s.id === selectedServiceId) ?? services[0]);
   const activeCity = cities.find((c) => c.id === cityId) ?? cities[0];
-  const matchingBranch = branches.find((b) => b.cityId === cityId) ?? branches[0];
+  // Only a branch of the selected city; never another city's branch.
+  const matchingBranch = activeCity ? branches.find((b) => b.cityId === activeCity.id) : undefined;
+  const cityUnavailable = !activeCity || !matchingBranch;
   const selectedStaff = staff.find((st) => st.id === staffId) ?? staff[0];
 
   const addonsTotal =
@@ -99,7 +104,12 @@ export function BookingPage() {
       setStep(1);
       return;
     }
-    if (!matchingBranch || !selectedStaff) return;
+    if (!activeCity || !matchingBranch) {
+      toast.error('الحجز غير متاح حالياً في المدينة المختارة، اختاري مدينة أخرى');
+      setStep(2);
+      return;
+    }
+    if (!selectedStaff) return;
 
     setSubmitting(true);
     try {
@@ -110,7 +120,7 @@ export function BookingPage() {
         type: 'INDIVIDUAL',
         tags: ['جديدة'],
         isSaudi: true,
-        cityId,
+        cityId: activeCity.id,
         address: `${activeCity?.nameAr ?? 'الرياض'}، ${district}، ${street}`,
       });
 
@@ -329,10 +339,17 @@ export function BookingPage() {
                 <Select
                   label="المدينة"
                   requiredMark
-                  value={cityId}
+                  value={activeCity?.id ?? ''}
                   onChange={setCityId}
                   options={cities.map((c) => ({ value: c.id, label: c.nameAr }))}
                 />
+                {cityUnavailable && (
+                  <AlertBanner variant="warning" title="غير متاح حالياً">
+                    {activeCity
+                      ? `لا يوجد فرع يخدم ${activeCity.nameAr} حالياً. اختاري مدينة أخرى لإكمال الحجز.`
+                      : 'لا توجد مدن متاحة للحجز حالياً.'}
+                  </AlertBanner>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
                     label="الحي"
@@ -469,8 +486,14 @@ export function BookingPage() {
                 <Button
                   variant="primary"
                   iconEnd={<ArrowLeft className="w-4 h-4" />}
-                  disabled={step === 1 && !service}
-                  title={step === 1 && !service ? 'اختاري خدمة للمتابعة' : undefined}
+                  disabled={(step === 1 && !service) || (step === 2 && cityUnavailable)}
+                  title={
+                    step === 1 && !service
+                      ? 'اختاري خدمة للمتابعة'
+                      : step === 2 && cityUnavailable
+                        ? 'اختاري مدينة متاحة للمتابعة'
+                        : undefined
+                  }
                   onClick={() => setStep((s) => Math.min(4, s + 1))}
                 >
                   التالي
