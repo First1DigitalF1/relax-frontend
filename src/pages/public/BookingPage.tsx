@@ -40,7 +40,11 @@ export function BookingPage() {
   const branches = citiesData?.branches ?? [];
 
   const [step, setStep] = useState(1);
-  const [selectedServiceId, setSelectedServiceId] = useState(cartItems[0]?.itemId ?? 'srv-1');
+  // null = no service selected (the selected card was clicked again). Only SERVICE cart items preselect a service;
+  // package cart items are independent of this choice.
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(
+    cartItems.find((i) => i.type === 'SERVICE')?.itemId ?? 'srv-1'
+  );
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [cityId, setCityId] = useState('city-riyadh');
   const [district, setDistrict] = useState('حي النرجس');
@@ -63,7 +67,8 @@ export function BookingPage() {
 
   const [confirmedResult, setConfirmedResult] = useState<{ order: Order; booking: Booking } | null>(null);
 
-  const service = services.find((s) => s.id === selectedServiceId) ?? services[0];
+  const service =
+    selectedServiceId === null ? undefined : (services.find((s) => s.id === selectedServiceId) ?? services[0]);
   const activeCity = cities.find((c) => c.id === cityId) ?? cities[0];
   const matchingBranch = branches.find((b) => b.cityId === cityId) ?? branches[0];
   const selectedStaff = staff.find((st) => st.id === staffId) ?? staff[0];
@@ -73,8 +78,15 @@ export function BookingPage() {
       .filter((a) => selectedAddonIds.includes(a.id))
       .reduce((sum, a) => sum + a.price, 0) ?? 0;
 
-  const gross = (service?.price ?? 0) + addonsTotal + (activeCity?.deliveryFee ?? 0);
-  const couponDiscount = couponCode.trim().toUpperCase() === 'RELAX20' ? Math.round(gross * 0.2) : couponCode.trim().toUpperCase() === 'WELCOME50' ? 50 : 0;
+  // Without a selected service there is nothing to price: no stale service, delivery fee or coupon in the total.
+  const gross = service ? service.price + addonsTotal + (activeCity?.deliveryFee ?? 0) : 0;
+  const couponDiscount = !service
+    ? 0
+    : couponCode.trim().toUpperCase() === 'RELAX20'
+      ? Math.round(gross * 0.2)
+      : couponCode.trim().toUpperCase() === 'WELCOME50'
+        ? 50
+        : 0;
   const finalTotal = Math.max(0, gross - couponDiscount);
 
   const handleConfirmBooking = async () => {
@@ -82,7 +94,12 @@ export function BookingPage() {
       toast.error('يرجى إدخال الاسم ورقم الجوال بشكل صحيح');
       return;
     }
-    if (!service || !matchingBranch || !selectedStaff) return;
+    if (!service) {
+      toast.error('يرجى اختيار خدمة أولاً');
+      setStep(1);
+      return;
+    }
+    if (!matchingBranch || !selectedStaff) return;
 
     setSubmitting(true);
     try {
@@ -250,8 +267,10 @@ export function BookingPage() {
                       <button
                         key={srv.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => {
-                          setSelectedServiceId(srv.id);
+                          // Clicking the selected service again deselects it; add-ons always reset with the service.
+                          setSelectedServiceId(active ? null : srv.id);
                           setSelectedAddonIds([]);
                         }}
                         className={cn(
@@ -450,6 +469,8 @@ export function BookingPage() {
                 <Button
                   variant="primary"
                   iconEnd={<ArrowLeft className="w-4 h-4" />}
+                  disabled={step === 1 && !service}
+                  title={step === 1 && !service ? 'اختاري خدمة للمتابعة' : undefined}
                   onClick={() => setStep((s) => Math.min(4, s + 1))}
                 >
                   التالي
@@ -499,6 +520,12 @@ export function BookingPage() {
                 )}
               </div>
             )}
+            {!service && (
+              <div className="pb-4 border-b border-[#F3E8EC] text-[13px] space-y-1" role="status">
+                <div className="font-bold text-[#2B151F]">لم تختاري خدمة بعد</div>
+                <div className="text-[#8E717D]">اختاري جلسة من قائمة الخدمات لعرض تفاصيلها وسعرها.</div>
+              </div>
+            )}
 
             <div className="space-y-2 text-[13px] text-[#5A3F4B]">
               <div className="flex items-center gap-2">
@@ -513,7 +540,9 @@ export function BookingPage() {
 
             <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between">
               <span className="text-[15px] font-bold text-[#2B151F]">الإجمالي شامل الضريبة</span>
-              <span className="text-[22px] font-bold text-[#CF3A69] tabular-nums">{formatCurrency(finalTotal)}</span>
+              <span className="text-[22px] font-bold text-[#CF3A69] tabular-nums">
+                {service ? formatCurrency(finalTotal) : '—'}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 text-[12px] text-[#8E717D] pt-1">
