@@ -12,7 +12,8 @@ interface ModalProps {
   subtitle?: string;
   size?: ModalSize;
   children: ReactNode;
-  footer?: ReactNode;
+  /** As a function it receives the same close attempt as Escape/✕ (asks before discarding unsaved changes). */
+  footer?: ReactNode | ((attemptClose: () => void) => ReactNode);
   headerExtra?: ReactNode;
   hasUnsavedChanges?: boolean;
   unsavedMessage?: string;
@@ -124,7 +125,7 @@ export function Modal({
 
             {footer && (
               <div className="px-6 py-4 border-t border-[#F3E8EC] bg-[#FEFCFD] flex items-center justify-end gap-3 shrink-0">
-                {footer}
+                {typeof footer === 'function' ? footer(attemptClose) : footer}
               </div>
             )}
           </motion.div>

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Clock, Package, Pencil, Plus, Sparkles, Star } from 'lucide-react';
+import { Clock, Pencil, Plus, Star } from 'lucide-react';
+import { PackageFormModal } from '@/src/components/feature/packages/PackageFormModal';
+import { PackagesPanel } from '@/src/components/feature/packages/PackagesPanel';
 import { CategoriesPanel } from '@/src/components/feature/services/CategoriesPanel';
 import { CategoryFormModal } from '@/src/components/feature/services/CategoryFormModal';
 import { ServiceFormModal } from '@/src/components/feature/services/ServiceFormModal';
@@ -14,7 +16,7 @@ import { Skeleton } from '@/src/components/ui/Skeleton';
 import { Tabs } from '@/src/components/ui/Tabs';
 import { usePackages, useServiceCategories, useServices } from '@/src/hooks/useServices';
 import { formatCurrency } from '@/src/lib/formatters';
-import type { ServiceCategory, SpaService } from '@/src/types/domain';
+import type { ServiceCategory, SpaPackage, SpaService } from '@/src/types/domain';
 
 export function AdminServicesPage() {
   const [tab, setTab] = useState('services');
@@ -23,11 +25,12 @@ export function AdminServicesPage() {
   const [selectedService, setSelectedService] = useState<SpaService | null>(null);
   const [serviceForm, setServiceForm] = useState<{ open: boolean; service?: SpaService }>({ open: false });
   const [categoryForm, setCategoryForm] = useState<{ open: boolean; category?: ServiceCategory }>({ open: false });
+  const [packageForm, setPackageForm] = useState<{ open: boolean; pkg?: SpaPackage }>({ open: false });
   const locale = useUiStore((s) => s.locale);
 
   const { data: services = [], isLoading: loadingServices } = useServices();
   const { data: serviceCategories = [] } = useServiceCategories();
-  const { data: packages = [], isLoading: loadingPackages } = usePackages();
+  const { data: packages = [] } = usePackages();
 
   const categories = ['ALL', ...Array.from(new Set(services.map((s) => s.category)))];
 
@@ -57,6 +60,11 @@ export function AdminServicesPage() {
         {tab === 'categories' && (
           <Button variant="primary" iconStart={<Plus className="w-4 h-4" />} onClick={() => setCategoryForm({ open: true })}>
             إضافة تصنيف
+          </Button>
+        )}
+        {tab === 'packages' && (
+          <Button variant="primary" iconStart={<Plus className="w-4 h-4" />} onClick={() => setPackageForm({ open: true })}>
+            إضافة باقة
           </Button>
         )}
       </div>
@@ -172,55 +180,7 @@ export function AdminServicesPage() {
         </>
       )}
 
-      {tab === 'packages' && (
-        loadingPackages ? (
-          <Skeleton className="h-56 w-full rounded-[12px]" />
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {packages.map((pkg) => (
-              <Card key={pkg.id} className="flex flex-col justify-between gap-4 border-[#CF3A69]/20">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="w-10 h-10 rounded-[10px] bg-[#F4D4DE]/60 text-[#CF3A69] flex items-center justify-center">
-                      <Package className="w-5 h-5" />
-                    </span>
-                    <Badge variant="rose">{pkg.badgeText}</Badge>
-                  </div>
-                  <h3 className="text-[18px] font-bold text-[#2B151F]">{pkg.nameAr}</h3>
-                  <p className="text-[13px] text-[#5A3F4B]">{pkg.description}</p>
-                  <div className="space-y-1.5 pt-2">
-                    <div className="text-[12px] font-bold text-[#8E717D]">تشمل الباقة:</div>
-                    {pkg.serviceNames.map((name) => (
-                      <div key={name} className="flex items-center gap-2 text-[13px] text-[#2B151F]">
-                        <Sparkles className="w-3.5 h-3.5 text-[#CF3A69] shrink-0" />
-                        <span>{name}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between">
-                  <div>
-                    <div className="text-[19px] font-bold text-[#CF3A69] tabular-nums">
-                      {formatCurrency(pkg.price)}
-                    </div>
-                    <div className="text-[12px] text-[#10B981] font-medium tabular-nums">
-                      وفّر {formatCurrency(pkg.savings)}
-                    </div>
-                  </div>
-                  {!pkg.active ? (
-                    <Badge variant="neutral">غير نشطة</Badge>
-                  ) : pkg.hasUnavailableServices ? (
-                    <Badge variant="warning">مخفية: تحتوي خدمة غير متاحة</Badge>
-                  ) : (
-                    <Badge variant="success">متاحة بالمتجر</Badge>
-                  )}
-                </div>
-              </Card>
-            ))}
-          </div>
-        )
-      )}
+      {tab === 'packages' && <PackagesPanel onEdit={(pkg) => setPackageForm({ open: true, pkg })} />}
 
       {/* Service Detail Modal */}
       <Modal
@@ -304,6 +264,7 @@ export function AdminServicesPage() {
       {categoryForm.open && (
         <CategoryFormModal category={categoryForm.category} onClose={() => setCategoryForm({ open: false })} />
       )}
+      {packageForm.open && <PackageFormModal pkg={packageForm.pkg} onClose={() => setPackageForm({ open: false })} />}
     </div>
   );
 }

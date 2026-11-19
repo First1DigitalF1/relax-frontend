@@ -6,6 +6,26 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 5B, Step 3: admin package management UI (2026-11-19)
+- **Where:** the "باقات السبا" tab of "الخدمات والباقات" (`src/pages/admin/AdminServicesPage.tsx`), plus a header button "إضافة باقة".
+- **`PackagesPanel.tsx`** lists every package, inactive ones included:
+  - visibility badge: "غير نشطة", "مخفية: تحتوي خدمة غير متاحة" or "ظاهرة في المتجر"; also featured and badge text;
+  - slug and duration, and service chips that mark a stopped service or a stopped category;
+  - price, original price and savings, plus the services' total for information;
+  - a quick active switch (a backend refusal shows as an Arabic toast) and up/down ordering with an explicit save/undo bar;
+  - loading, error and empty states. There is no delete.
+- **`PackageFormModal.tsx`** creates and edits a package:
+  - all fields; an ordered services picker (search, add/remove, up/down) with status badges; informational totals;
+  - a discard-changes prompt; edits send only the changed fields;
+  - API errors are mapped back onto their fields.
+- **`packageForm.ts`** (pure): form ↔ input/patch conversion, client validation built on `packageRules.ts` (Q1/Q3 included) and error mapping.
+- **Tests:**
+  - `npm run test:package-form`: 11/11. `test:packages-data`: 23/23. `tsc` and `build` both pass.
+  - A headless Chrome run against the real API passed 14/14 at desktop and 375 px. It saved nothing and left seeded rows unchanged, `updated_at` included.
+- **Known:**
+  - At 375 px the existing admin TopBar search makes every admin page 543 px wide. This was not changed.
+  - A real create, edit save or reorder was not clicked through in the browser; the data-layer tests cover them.
+
 ## W1 Slice 5B, Step 2: package data layer and mock parity (2026-11-19)
 - **API** (`src/lib/api.ts`), each working against the real API and the mock:
   - `createPackage(input)` → `POST /packages`.
