@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isPackageVisibleToVisitors } from '@/src/components/feature/packages/packages';
-import { api, type ServiceCategoryInput, type ServiceInput } from '@/src/lib/api';
+import { api, type PackageInput, type PackagePatch, type ServiceCategoryInput, type ServiceInput } from '@/src/lib/api';
 
 export function useServices() {
   return useQuery({
@@ -14,6 +14,32 @@ export function usePackages() {
   return useQuery({
     queryKey: ['packages'],
     queryFn: () => api.getPackages(),
+  });
+}
+
+/**
+ * Admin: create a package when `id` is undefined, otherwise PATCH it (send only the changed fields; `serviceIds`
+ * replaces the ordered list). Refreshes every package query (admin list and visitor pages share ['packages']).
+ */
+export function useSavePackage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: PackageInput | PackagePatch }) =>
+      id ? api.updatePackage(id, input) : api.createPackage(input as PackageInput),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['packages'] });
+    },
+  });
+}
+
+/** Admin: save the full package order (every package id exactly once). */
+export function useReorderPackages() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.reorderPackages(ids),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['packages'] });
+    },
   });
 }
 

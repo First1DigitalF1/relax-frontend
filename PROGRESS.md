@@ -6,6 +6,30 @@ The project-wide status and backlog live in `../backend/PROGRESS.md`. This file 
 - **Branch hours editor:** verified by Mohamed's manual click-test on 2026-11-18 (passed).
 - **Claude's browser verification: blocked.** `preview_start` with name `frontend` failed with: `No .claude/launch.json found. Create F:\let's-relax-—-سبا-منزلي-فاخر-للسيدات\.claude\launch.json …`. The browser tool resolves its config from the old Arabic-named folder, not `F:\relax`, and that folder must not be written to. Earlier attempts to open `http://localhost:3000` and `http://127.0.0.1:3000` directly were also refused. No workaround was attempted.
 
+## W1 Slice 5B, Step 2: package data layer and mock parity (2026-11-19)
+- **API** (`src/lib/api.ts`), each working against the real API and the mock:
+  - `createPackage(input)` → `POST /packages`.
+  - `updatePackage(id, patch)` → `PATCH /packages/:id` (any subset; `serviceIds` replaces the ordered list).
+  - `reorderPackages(ids)` → `PUT /packages/order`.
+  - Types `PackageInput` and `PackagePatch`. All responses go through `fromApiPackage` (admin shape).
+- **Hooks** (`src/hooks/useServices.ts`): `useSavePackage()` (create when no id, otherwise patch) and `useReorderPackages()`. Both refresh `['packages']`, which the admin list and visitor pages share.
+- **Rules** (`src/components/feature/packages/packageRules.ts`, pure): mirrors the backend DTO validation (same field names and constraint codes) and `package-rules.ts` (D2 original price > price; D3 at least 2 unique existing services; Q1/Q3 activation checks; `optionalText`).
+- **Mock behaviour**, in the same order as the backend:
+  1. Field validation → `VALIDATION_FAILED` with `details.fields`.
+  2. PATCH: `null` on required fields → `isNotEmpty`.
+  3. Not found → `PACKAGE_NOT_FOUND` (404).
+  4. Slug taken → `PACKAGE_SLUG_TAKEN` (409; on create, checked after services/activation).
+  5. D2 on the final values → `PACKAGE_ORIGINAL_PRICE_INVALID`.
+  6. D3 → `PACKAGE_MIN_SERVICES` / `PACKAGE_SERVICE_NOT_FOUND` (listing `missingServiceIds`).
+  7. Activation → `PACKAGE_HAS_INACTIVE_SERVICES` (listing `unavailableServiceIds`).
+  - Reorder needs the exact id set (`PACKAGE_ORDER_MISMATCH`) and writes only changed positions. Text is trimmed; `null`/'' clears optional text.
+  - Mock packages without `sortOrder` get their current position once. No delete function exists.
+- **Tests:** `npm run test:packages-data` (`scripts/test-packages-data.mjs`; no test framework or dependency; loads `src/lib/api.ts` through the project's Vite):
+  - **Mock: 14/14.**
+  - **Real API: 9/9**, run with `ADMIN_EMAIL`/`ADMIN_PASSWORD` set and the backend running. It edits only `zz-smoke-package` (restored in `finally`) and sends only creates the backend must refuse. A read-only DB snapshot showed seeded package, link and service rows identical including `updated_at`; the fixture was restored; the package count stayed at 4.
+  - Without credentials or a reachable backend, the real-API suite is skipped and reported as such.
+- **Not changed:** UI, pages, cart, booking, orders, backend. **Not verified:** browser (no UI in this step).
+
 ## W1 Slice 5A: packages read path (2026-11-18)
 - **`api.getPackages()`:**
   - Real API: reads `GET /api/v1/packages` and maps it with `fromApiPackage` (missing English name → '', like services). Anonymous callers get visitor-visible packages only; an admin token gets all packages with admin fields.

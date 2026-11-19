@@ -41,6 +41,16 @@ import { getClientSegment } from '@/src/lib/constants';
 import { ApiError, http, USE_REAL_API } from '@/src/lib/http';
 import { serviceHighlights } from '@/src/components/feature/services/highlights';
 import { mockPackageView } from '@/src/components/feature/packages/packages';
+import {
+  isOriginalPriceValid,
+  MIN_PACKAGE_SERVICES,
+  needsAvailabilityCheck,
+  nullRequiredFields,
+  optionalText,
+  unavailableServiceIds,
+  validatePackageFields,
+  type ServiceAvailability,
+} from '@/src/components/feature/packages/packageRules';
 import { createId, sleep } from '@/src/lib/utils';
 import type {
   BookingsFilterParams,
@@ -689,6 +699,76 @@ type ApiPackage = Omit<SpaPackage, 'nameEn'> & { nameEn: string | null };
 function fromApiPackage(p: ApiPackage): SpaPackage {
   return { ...p, nameEn: p.nameEn ?? '' };
 }
+
+/**
+ * Body for POST /packages (W1 S5B). Prices are SAR, VAT-inclusive. `serviceIds` is the ordered list of included
+ * services (min 2, unique, existing). Optional text fields accept null to clear.
+ */
+export interface PackageInput {
+  slug: string;
+  nameAr: string;
+  nameEn: string | null;
+  descriptionAr: string;
+  descriptionEn: string | null;
+  badgeAr: string | null;
+  badgeEn: string | null;
+  price: number;
+  /** null = no strike-through price; when set it must be greater than price. */
+  originalPrice: number | null;
+  durationMinutes: number;
+  serviceIds: string[];
+  featured: boolean;
+  /** Activating requires every included service to be available. */
+  active: boolean;
+  sortOrder?: number;
+}
+
+/** Body for PATCH /packages/:id: any subset; `serviceIds` (when sent) replaces the whole ordered list. */
+export type PackagePatch = Partial<PackageInput>;
+
+/** Mock: give packages without a sortOrder (older saved states / seed) their current position, once. */
+function mockPackagesInOrder(): SpaPackage[] {
+  let changed = false;
+  db.packages.forEach((p, i) => {
+    if (p.sortOrder === undefined) {
+      p.sortOrder = i + 1;
+      changed = true;
+    }
+  });
+  if (changed) persist();
+  return [...db.packages].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+}
+
+/** Mock version of the backend `loadServices`: >= 2 services, all existing; returns availability in order. */
+function mockLoadPackageServices(serviceIds: string[]): ServiceAvailability[] {
+  if (serviceIds.length < MIN_PACKAGE_SERVICES) {
+    throw new ApiError('PACKAGE_MIN_SERVICES', 400, { min: MIN_PACKAGE_SERVICES });
+  }
+  const missing = serviceIds.filter((id) => !db.services.some((s) => s.id === id));
+  if (missing.length > 0) throw new ApiError('PACKAGE_SERVICE_NOT_FOUND', 400, { missingServiceIds: missing });
+  return mockPackageServiceAvailability(serviceIds);
+}
+
+/** Availability (service active + its category active) of existing mock services, in the given order. */
+function mockPackageServiceAvailability(serviceIds: string[]): ServiceAvailability[] {
+  const categoryActive = new Map(db.serviceCategories.map((c) => [c.id, c.active]));
+  return serviceIds.flatMap((id) => {
+    const s = db.services.find((x) => x.id === id);
+    return s ? [{ id, active: s.active, categoryActive: categoryActive.get(mockCategoryIdOf(s)) ?? true }] : [];
+  });
+}
+
+function mockAssertPackageServicesAvailable(services: ServiceAvailability[]): void {
+  const unavailable = unavailableServiceIds(services);
+  if (unavailable.length > 0) throw new ApiError('PACKAGE_HAS_INACTIVE_SERVICES', 400, { unavailableServiceIds: unavailable });
+}
+
+function mockThrowIfInvalid(fields: { field: string; errors: string[] }[]): void {
+  if (fields.length > 0) throw new ApiError('VALIDATION_FAILED', 400, { fields });
+}
+
+/** Mock admin view of one stored package (same shape as getPackages). */
+const mockPackageResult = (p: SpaPackage) => structuredClone(mockPackageView(p, db.services, db.serviceCategories));
 
 type ApiService = Omit<SpaService, 'nameEn'> & { nameEn: string | null };
 
@@ -2269,11 +2349,122 @@ export const api = {
   async getPackages(): Promise<SpaPackage[]> {
     if (USE_REAL_API) return (await http<ApiPackage[]>('GET', '/packages')).map(fromApiPackage);
     await sleep(120);
-    return structuredClone(
-      [...db.packages]
-        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        .map((p) => mockPackageView(p, db.services, db.serviceCategories))
-    );
+    return structuredClone(mockPackagesInOrder().map((p) => mockPackageView(p, db.services, db.serviceCategories)));
+  },
+
+  /**
+   * Admin: create a package. Errors (same codes in mock and real mode): VALIDATION_FAILED,
+   * PACKAGE_ORIGINAL_PRICE_INVALID, PACKAGE_MIN_SERVICES, PACKAGE_SERVICE_NOT_FOUND, PACKAGE_HAS_INACTIVE_SERVICES
+   * (when created active), PACKAGE_SLUG_TAKEN (409).
+   */
+  async createPackage(input: PackageInput): Promise<SpaPackage> {
+    if (USE_REAL_API) return fromApiPackage(await http<ApiPackage>('POST', '/packages', input));
+    await sleep(140);
+    // Same order as the backend: DTO validation, D2, services, activation, then slug.
+    mockThrowIfInvalid(validatePackageFields(input, 'create'));
+    const originalPrice = input.originalPrice ?? null;
+    if (!isOriginalPriceValid(input.price, originalPrice)) throw new ApiError('PACKAGE_ORIGINAL_PRICE_INVALID', 400);
+    const services = mockLoadPackageServices(input.serviceIds);
+    const active = input.active ?? true;
+    if (needsAvailabilityCheck({ wasActive: false, willBeActive: active, servicesChanged: true })) {
+      mockAssertPackageServicesAvailable(services);
+    }
+    const slug = input.slug.trim();
+    const ordered = mockPackagesInOrder();
+    if (ordered.some((p) => p.slug === slug)) throw new ApiError('PACKAGE_SLUG_TAKEN', 409);
+    const record: SpaPackage = {
+      id: createId('pkg'),
+      slug,
+      nameAr: input.nameAr.trim(),
+      nameEn: optionalText(input.nameEn) ?? '',
+      price: input.price,
+      ...(originalPrice === null ? {} : { originalPrice }),
+      savings: 0, // derived by mockPackageView
+      durationMinutes: input.durationMinutes,
+      serviceIds: [...input.serviceIds],
+      serviceNames: [], // derived by mockPackageView
+      description: input.descriptionAr.trim(),
+      descriptionEn: optionalText(input.descriptionEn) ?? null,
+      badgeText: optionalText(input.badgeAr) ?? '',
+      badgeEn: optionalText(input.badgeEn) ?? null,
+      active,
+      featured: input.featured ?? false,
+      sortOrder: input.sortOrder ?? Math.max(0, ...ordered.map((p) => p.sortOrder ?? 0)) + 1,
+    };
+    db.packages.push(record);
+    persist();
+    return mockPackageResult(record);
+  },
+
+  /**
+   * Admin: partial update. `serviceIds` replaces the whole ordered list. Activation (or a service change on a package
+   * that ends up active) requires every service to be available; editing other fields of a hidden active package is
+   * allowed (Q1). Same error codes as create, plus PACKAGE_NOT_FOUND (404).
+   */
+  async updatePackage(id: string, patch: PackagePatch): Promise<SpaPackage> {
+    if (USE_REAL_API) return fromApiPackage(await http<ApiPackage>('PATCH', `/packages/${encodeURIComponent(id)}`, patch));
+    await sleep(140);
+    // Same order as the backend: DTO validation, null on required fields, then the service rules.
+    mockThrowIfInvalid(validatePackageFields(patch, 'update'));
+    mockThrowIfInvalid(nullRequiredFields(patch));
+    mockPackagesInOrder();
+    const pkg = db.packages.find((p) => p.id === id);
+    if (!pkg) throw new ApiError('PACKAGE_NOT_FOUND', 404);
+    const slug = patch.slug?.trim();
+    if (slug && slug !== pkg.slug && db.packages.some((p) => p.slug === slug)) throw new ApiError('PACKAGE_SLUG_TAKEN', 409);
+    if (patch.price !== undefined || patch.originalPrice !== undefined) {
+      const price = patch.price ?? pkg.price;
+      const originalPrice = patch.originalPrice === undefined ? (pkg.originalPrice ?? null) : patch.originalPrice;
+      if (!isOriginalPriceValid(price, originalPrice)) throw new ApiError('PACKAGE_ORIGINAL_PRICE_INVALID', 400);
+    }
+    const servicesChanged = patch.serviceIds !== undefined;
+    // Like the backend: only a sent list is validated (min 2, existing); otherwise the stored services are used as-is.
+    const services = servicesChanged ? mockLoadPackageServices(patch.serviceIds!) : mockPackageServiceAvailability(pkg.serviceIds);
+    const willBeActive = patch.active ?? pkg.active;
+    if (needsAvailabilityCheck({ wasActive: pkg.active, willBeActive, servicesChanged })) {
+      mockAssertPackageServicesAvailable(services);
+    }
+    if (slug !== undefined) pkg.slug = slug;
+    if (patch.nameAr !== undefined) pkg.nameAr = patch.nameAr.trim();
+    if (patch.nameEn !== undefined) pkg.nameEn = optionalText(patch.nameEn) ?? '';
+    if (patch.descriptionAr !== undefined) pkg.description = patch.descriptionAr.trim();
+    if (patch.descriptionEn !== undefined) pkg.descriptionEn = optionalText(patch.descriptionEn) ?? null;
+    if (patch.badgeAr !== undefined) pkg.badgeText = optionalText(patch.badgeAr) ?? '';
+    if (patch.badgeEn !== undefined) pkg.badgeEn = optionalText(patch.badgeEn) ?? null;
+    if (patch.price !== undefined) pkg.price = patch.price;
+    if (patch.originalPrice === null) delete pkg.originalPrice;
+    else if (patch.originalPrice !== undefined) pkg.originalPrice = patch.originalPrice;
+    if (patch.durationMinutes !== undefined) pkg.durationMinutes = patch.durationMinutes;
+    if (servicesChanged) pkg.serviceIds = [...patch.serviceIds!];
+    if (patch.featured !== undefined) pkg.featured = patch.featured;
+    if (patch.active !== undefined) pkg.active = patch.active;
+    if (patch.sortOrder !== undefined) pkg.sortOrder = patch.sortOrder;
+    persist();
+    return mockPackageResult(pkg);
+  },
+
+  /**
+   * Admin: full display order of all packages (every id exactly once), else PACKAGE_ORDER_MISMATCH.
+   * Only packages whose position changes are written; re-sending the current order changes nothing.
+   */
+  async reorderPackages(ids: string[]): Promise<SpaPackage[]> {
+    if (USE_REAL_API) return (await http<ApiPackage[]>('PUT', '/packages/order', { ids })).map(fromApiPackage);
+    await sleep(140);
+    if (new Set(ids).size !== ids.length) throw new ApiError('VALIDATION_FAILED', 400, { fields: [{ field: 'ids', errors: ['arrayUnique'] }] });
+    const ordered = mockPackagesInOrder();
+    if (ids.length !== ordered.length || !ordered.every((p) => ids.includes(p.id))) {
+      throw new ApiError('PACKAGE_ORDER_MISMATCH', 400, { expectedCount: ordered.length });
+    }
+    let changed = false;
+    ids.forEach((pid, i) => {
+      const p = db.packages.find((x) => x.id === pid)!;
+      if (p.sortOrder !== i + 1) {
+        p.sortOrder = i + 1;
+        changed = true;
+      }
+    });
+    if (changed) persist();
+    return ids.map((pid) => mockPackageResult(db.packages.find((x) => x.id === pid)!));
   },
 
   async getReviews(): Promise<Review[]> {
