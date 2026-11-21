@@ -6,7 +6,8 @@ import { PackageBookingUnavailable } from '@/src/components/feature/packages/Pac
 import { Card } from '@/src/components/ui/Card';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { usePublicPackages } from '@/src/hooks/useServices';
-import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { formatDuration } from '@/src/lib/formatters';
+import { formatPrice, priceDisplay } from '@/src/lib/pricing';
 
 export function PackageDetailPage() {
   const { slug } = useParams();
@@ -58,10 +59,10 @@ export function PackageDetailPage() {
             <p className="text-[15px] text-[#5A3F4B] max-w-[560px]">{pkg.description}</p>
           </div>
           <div className="text-end">
-            <div className="text-[28px] font-bold text-[#CF3A69] tabular-nums">{formatCurrency(pkg.price, false)}</div>
-            {pkg.originalPrice !== undefined && (
+            <div className="text-[28px] font-bold text-[#CF3A69] tabular-nums">{formatPrice(pkg.price)}</div>
+            {priceDisplay(pkg.price, pkg.originalPrice).originalPrice !== undefined && (
               <div className="text-[13px] text-[#10B981] font-medium tabular-nums">
-                بدلاً من {formatCurrency(pkg.originalPrice, false)}
+                بدلاً من {formatPrice(pkg.originalPrice)}
               </div>
             )}
             <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-[#8E717D]">

@@ -9,7 +9,8 @@ import { catalogListState } from '@/src/components/feature/catalog/catalogState'
 import { CatalogGridSkeleton, CatalogLoadError } from '@/src/components/feature/catalog/CatalogStates';
 import { Tabs } from '@/src/components/ui/Tabs';
 import { usePublicServices } from '@/src/hooks/useServices';
-import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { formatDuration } from '@/src/lib/formatters';
+import { formatPrice } from '@/src/lib/pricing';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function ServicesPage() {
@@ -103,7 +104,7 @@ export function ServicesPage() {
 
               <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between">
                 <div className="text-[18px] font-bold text-[#CF3A69] tabular-nums">
-                  {formatCurrency(srv.price, false)}
+                  {formatPrice(srv.price)}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button variant="secondary" size="sm" onClick={() => navigate(`/services/${srv.slug}`)}>

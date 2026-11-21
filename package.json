@@ -15,7 +15,9 @@
     "test:new-order-catalog": "node scripts/test-new-order-catalog.mjs",
     "test:order-safety": "node scripts/test-order-safety.mjs",
     "test:package-booking": "node scripts/test-package-booking.mjs",
-    "test:catalog-states": "node scripts/test-catalog-states.mjs"
+    "test:catalog-states": "node scripts/test-catalog-states.mjs",
+    "test:pricing": "node scripts/test-pricing.mjs",
+    "test:service-pricing": "node scripts/test-service-pricing.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

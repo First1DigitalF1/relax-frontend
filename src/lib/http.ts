@@ -23,6 +23,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   BRANCH_NOT_FOUND: 'الفرع غير موجود',
   SERVICE_NOT_FOUND: 'الخدمة غير موجودة',
   SERVICE_SLUG_TAKEN: 'هذا الرابط المختصر مستخدم لخدمة أخرى',
+  SERVICE_ORIGINAL_PRICE_INVALID: 'السعر قبل الخصم يجب أن يكون أعلى من سعر الخدمة',
   CATEGORY_NOT_FOUND: 'التصنيف غير موجود',
   CATEGORY_SLUG_TAKEN: 'هذا الرابط المختصر مستخدم لتصنيف آخر',
   CATEGORY_HAS_ACTIVE_SERVICES: 'لا يمكن إيقاف التصنيف لأنه يحتوي على خدمات مفعّلة. أوقفي هذه الخدمات أو انقليها لتصنيف آخر أولاً',

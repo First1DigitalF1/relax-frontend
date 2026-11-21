@@ -22,7 +22,8 @@ import { useStaff } from '@/src/hooks/useStaff';
 import { useToast } from '@/src/hooks/useToast';
 import { api, ORDER_CREATION_AVAILABLE } from '@/src/lib/api';
 import { playSoftChime, triggerLuxuryConfetti } from '@/src/lib/celebrations';
-import { formatCurrency, formatDuration, formatTime12h } from '@/src/lib/formatters';
+import { formatDuration, formatTime12h } from '@/src/lib/formatters';
+import { formatPrice } from '@/src/lib/pricing';
 import { cn } from '@/src/lib/utils';
 import { useCartStore } from '@/src/stores/cartStore';
 import type { Booking, Order } from '@/src/types/domain';
@@ -214,7 +215,7 @@ export function BookingPage() {
               <div>
                 <div className="text-[12px] text-[#8E717D]">الإجمالي</div>
                 <div className="font-bold text-[#CF3A69] mt-0.5 tabular-nums">
-                  {formatCurrency(confirmedResult.order.total)}
+                  {formatPrice(confirmedResult.order.total)}
                 </div>
               </div>
             </div>
@@ -321,7 +322,7 @@ export function BookingPage() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[14px] font-bold text-[#2B151F]">{srv.nameAr}</span>
                           <span className="text-[14px] font-bold text-[#CF3A69] tabular-nums">
-                            {formatCurrency(srv.price, false)}
+                            {formatPrice(srv.price)}
                           </span>
                         </div>
                         <div className="text-[12px] text-[#8E717D]">{formatDuration(srv.durationMinutes)} · {srv.category}</div>
@@ -351,7 +352,7 @@ export function BookingPage() {
                             )}
                           >
                             <span className="text-[13px] font-medium text-[#2B151F]">{addon.nameAr}</span>
-                            <span className="text-[13px] font-bold text-[#CF3A69] tabular-nums">+{addon.price} ر.س</span>
+                            <span className="text-[13px] font-bold text-[#CF3A69] tabular-nums">+{formatPrice(addon.price)}</span>
                           </button>
                         );
                       })}
@@ -536,7 +537,7 @@ export function BookingPage() {
                   iconStart={<Sparkles className="w-4 h-4" />}
                   onClick={handleConfirmBooking}
                 >
-                  تأكيد الحجز الآن ({formatCurrency(finalTotal, false)})
+                  تأكيد الحجز الآن ({formatPrice(finalTotal)})
                 </Button>
               )}
             </div>
@@ -551,24 +552,24 @@ export function BookingPage() {
               <div className="space-y-2.5 pb-4 border-b border-[#F3E8EC] text-[13px]">
                 <div className="flex justify-between font-bold text-[#2B151F]">
                   <span>{service.nameAr}</span>
-                  <span className="tabular-nums">{formatCurrency(service.price, false)}</span>
+                  <span className="tabular-nums">{formatPrice(service.price)}</span>
                 </div>
                 {addonsTotal > 0 && (
                   <div className="flex justify-between text-[#5A3F4B]">
                     <span>إضافات ({selectedAddonIds.length})</span>
-                    <span className="tabular-nums">+{formatCurrency(addonsTotal, false)}</span>
+                    <span className="tabular-nums">+{formatPrice(addonsTotal)}</span>
                   </div>
                 )}
                 {activeCity && activeCity.deliveryFee > 0 && (
                   <div className="flex justify-between text-[#5A3F4B]">
                     <span>رسوم الوصول ({activeCity.nameAr})</span>
-                    <span className="tabular-nums">{formatCurrency(activeCity.deliveryFee, false)}</span>
+                    <span className="tabular-nums">{formatPrice(activeCity.deliveryFee)}</span>
                   </div>
                 )}
                 {couponDiscount > 0 && (
                   <div className="flex justify-between text-[#10B981] font-bold">
                     <span>خصم الكوبون</span>
-                    <span className="tabular-nums">-{formatCurrency(couponDiscount, false)}</span>
+                    <span className="tabular-nums">-{formatPrice(couponDiscount)}</span>
                   </div>
                 )}
               </div>
@@ -594,7 +595,7 @@ export function BookingPage() {
             <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between">
               <span className="text-[15px] font-bold text-[#2B151F]">الإجمالي شامل الضريبة</span>
               <span className="text-[22px] font-bold text-[#CF3A69] tabular-nums">
-                {service ? formatCurrency(finalTotal) : '—'}
+                {service ? formatPrice(finalTotal) : '—'}
               </span>
             </div>
 

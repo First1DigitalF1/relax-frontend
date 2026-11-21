@@ -9,7 +9,8 @@ import { SEED_FAQS } from '@/src/data/cms';
 import { SEED_REVIEWS } from '@/src/data/reviews';
 import { useCities } from '@/src/hooks/useCities';
 import { usePublicPackages, usePublicServices } from '@/src/hooks/useServices';
-import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { formatDuration } from '@/src/lib/formatters';
+import { formatPrice, priceDisplay } from '@/src/lib/pricing';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function HomePage() {
@@ -176,10 +177,10 @@ export function HomePage() {
 
                 <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-[18px] font-bold text-[#CF3A69] tabular-nums">{formatCurrency(srv.price, false)}</div>
-                    {srv.originalPrice && (
+                    <div className="text-[18px] font-bold text-[#CF3A69] tabular-nums">{formatPrice(srv.price)}</div>
+                    {priceDisplay(srv.price, srv.originalPrice).originalPrice !== undefined && (
                       <div className="text-[12px] text-[#B5A0A8] line-through tabular-nums">
-                        {formatCurrency(srv.originalPrice, false)}
+                        {formatPrice(srv.originalPrice)}
                       </div>
                     )}
                   </div>
@@ -232,10 +233,10 @@ export function HomePage() {
 
                 <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-[20px] font-bold text-[#2B151F] tabular-nums">{formatCurrency(pkg.price, false)}</div>
-                    {pkg.savings > 0 && (
+                    <div className="text-[20px] font-bold text-[#2B151F] tabular-nums">{formatPrice(pkg.price)}</div>
+                    {priceDisplay(pkg.price, pkg.originalPrice).discountAmount > 0 && (
                       <div className="text-[12px] text-[#10B981] font-medium tabular-nums">
-                        وفّري {formatCurrency(pkg.savings, false)}
+                        وفّري {formatPrice(priceDisplay(pkg.price, pkg.originalPrice).discountAmount)}
                       </div>
                     )}
                   </div>

@@ -592,6 +592,11 @@ function mockCategoryFields(input: Partial<ServiceCategoryInput>, id?: string): 
 }
 
 function mockServiceFields(input: ServiceInput, id?: string): Partial<SpaService> {
+  // S6, same rule as the API: the resulting originalPrice (when set) must be greater than price. Checked first, like
+  // the API. Omitted = keep the current value on update (none on create); null = remove it.
+  const current = id ? db.services.find((s) => s.id === id) : undefined;
+  const resultingOriginal = input.originalPrice === undefined ? (current?.originalPrice ?? null) : input.originalPrice;
+  if (!isOriginalPriceValid(input.price, resultingOriginal)) throw new ApiError('SERVICE_ORIGINAL_PRICE_INVALID', 400);
   if (db.services.some((s) => s.slug === input.slug && s.id !== id)) throw new ApiError('SERVICE_SLUG_TAKEN', 409);
   const category = db.serviceCategories.find((c) => c.id === input.categoryId);
   if (!category) throw new ApiError('CATEGORY_NOT_FOUND', 400);
@@ -608,7 +613,9 @@ function mockServiceFields(input: ServiceInput, id?: string): Partial<SpaService
     description: input.descriptionAr.trim(),
     descriptionEn: input.descriptionEn?.trim() || null,
     price: Math.round(input.price * 100) / 100,
-    originalPrice: input.originalPrice === null ? undefined : Math.round(input.originalPrice * 100) / 100,
+    ...(input.originalPrice === undefined
+      ? {}
+      : { originalPrice: input.originalPrice === null ? undefined : Math.round(input.originalPrice * 100) / 100 }),
     durationMinutes: input.durationMinutes,
     popular: input.popular,
     active: input.active,

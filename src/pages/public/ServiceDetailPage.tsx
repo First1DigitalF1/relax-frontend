@@ -8,7 +8,8 @@ import { Card } from '@/src/components/ui/Card';
 import { Checkbox } from '@/src/components/ui/Checkbox';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { usePublicServices } from '@/src/hooks/useServices';
-import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { formatDuration } from '@/src/lib/formatters';
+import { formatPrice } from '@/src/lib/pricing';
 import { localizedHighlights } from '@/src/components/feature/services/highlights';
 import { useCartStore } from '@/src/stores/cartStore';
 import { useUiStore } from '@/src/stores/uiStore';
@@ -108,7 +109,7 @@ export function ServiceDetailPage() {
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#F3E8EC]">
               <div>
                 <div className="text-[13px] text-[#8E717D]">السعر الإجمالي</div>
-                <div className="text-[28px] font-bold text-[#CF3A69] tabular-nums">{formatCurrency(total, false)}</div>
+                <div className="text-[28px] font-bold text-[#CF3A69] tabular-nums">{formatPrice(total)}</div>
               </div>
               <div className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5A3F4B] tabular-nums">
                 <Clock className="w-4 h-4 text-[#CF3A69]" />
@@ -137,7 +138,7 @@ export function ServiceDetailPage() {
                           }
                         />
                         <span className="text-[13px] font-bold text-[#CF3A69] tabular-nums">
-                          +{addon.price} ر.س
+                          +{formatPrice(addon.price)}
                         </span>
                       </div>
                     );

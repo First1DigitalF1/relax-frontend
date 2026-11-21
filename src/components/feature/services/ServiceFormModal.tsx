@@ -10,6 +10,7 @@ import {
 import { syncServiceAddons, type AddonRowError } from '@/src/components/feature/services/syncAddons';
 import { HighlightsEditor } from '@/src/components/feature/services/HighlightsEditor';
 import { serviceHighlights } from '@/src/components/feature/services/highlights';
+import { SERVICE_ORIGINAL_PRICE_MSG, serviceOriginalPriceError } from '@/src/components/feature/services/servicePricing';
 import {
   HIGHLIGHT_KINDS,
   syncServiceHighlights,
@@ -56,6 +57,7 @@ function constraintMessage(field: string, codes: string[]): string {
 function serverFieldErrors(err: unknown): FieldErrors {
   if (!(err instanceof ApiError)) return {};
   if (err.code === 'SERVICE_SLUG_TAKEN') return { slug: err.message };
+  if (err.code === 'SERVICE_ORIGINAL_PRICE_INVALID') return { originalPrice: SERVICE_ORIGINAL_PRICE_MSG };
   if (err.code === 'CATEGORY_NOT_FOUND' || err.code === 'CATEGORY_INACTIVE') return { categoryId: err.message };
   if (err.code !== 'VALIDATION_FAILED') return {};
   return Object.fromEntries(Object.entries(err.fieldErrors).map(([f, codes]) => [f, constraintMessage(f, codes)]));
@@ -131,6 +133,10 @@ export function ServiceFormModal({ service, onClose }: { service?: SpaService; o
     if (!form.categoryId) next.categoryId = 'اختاري التصنيف';
     if (!MONEY.test(form.price.trim())) next.price = form.price.trim() ? MONEY_MSG : REQUIRED;
     if (form.originalPrice.trim() && !MONEY.test(form.originalPrice.trim())) next.originalPrice = MONEY_MSG;
+    if (!next.price && form.originalPrice.trim() && !next.originalPrice) {
+      const originalPriceError = serviceOriginalPriceError(Number(form.price.trim()), Number(form.originalPrice.trim()));
+      if (originalPriceError) next.originalPrice = originalPriceError;
+    }
     if (!INTEGER.test(duration) || Number(duration) < 5 || Number(duration) > 600) next.durationMinutes = DURATION_MSG;
     if (form.sortOrder.trim() && !INTEGER.test(form.sortOrder.trim())) next.sortOrder = 'أدخلي رقماً صحيحاً';
     if (!form.shortDescriptionAr.trim()) next.shortDescriptionAr = REQUIRED;

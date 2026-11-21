@@ -183,7 +183,8 @@ try {
       'src/components/feature/packages/packageRules.ts',
       'src/pages/admin/AdminServicesPage.tsx',
       'src/hooks/useServices.ts',
-      'src/lib/api.ts',
+      // src/lib/api.ts is not listed: later slices legitimately edit it (S6 service price rule); package API parity
+      // is covered by test:packages-data.
     ]) {
       assert.equal(unchanged(f), 'same', f);
     }

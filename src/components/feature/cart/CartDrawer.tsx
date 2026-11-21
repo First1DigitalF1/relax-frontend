@@ -8,7 +8,8 @@ import {
 import { Button } from '@/src/components/ui/Button';
 import { Drawer } from '@/src/components/ui/Drawer';
 import { usePublicServices } from '@/src/hooks/useServices';
-import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { formatDuration } from '@/src/lib/formatters';
+import { formatPrice } from '@/src/lib/pricing';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function CartDrawer() {
@@ -33,7 +34,7 @@ export function CartDrawer() {
           <div className="space-y-3">
             <div className="flex items-center justify-between text-[15px] font-bold text-[#2B151F]">
               <span>الإجمالي التقديري</span>
-              <span className="text-[#CF3A69] tabular-nums">{formatCurrency(totalAmount)}</span>
+              <span className="text-[#CF3A69] tabular-nums">{formatPrice(totalAmount)}</span>
             </div>
             <Button
               variant="primary"
@@ -79,7 +80,7 @@ export function CartDrawer() {
                 <div className="min-w-0">
                   <div className="text-[14px] font-bold text-[#2B151F] truncate">{srv.nameAr}</div>
                   <div className="text-[12px] text-[#8E717D] tabular-nums">
-                    {formatDuration(srv.durationMinutes)} · {formatCurrency(srv.price, false)}
+                    {formatDuration(srv.durationMinutes)} · {formatPrice(srv.price)}
                   </div>
                 </div>
                 <Button
@@ -159,7 +160,7 @@ export function CartDrawer() {
                 </div>
 
                 <span className="text-[14px] font-bold text-[#2B151F] tabular-nums">
-                  {formatCurrency(item.unitPrice * item.quantity)}
+                  {formatPrice(item.unitPrice * item.quantity)}
                 </span>
               </div>
             </div>

@@ -7,7 +7,8 @@ import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { usePublicPackages } from '@/src/hooks/useServices';
-import { formatCurrency, formatDuration } from '@/src/lib/formatters';
+import { formatDuration } from '@/src/lib/formatters';
+import { formatPrice, priceDisplay } from '@/src/lib/pricing';
 
 export function PackagesPage() {
   const navigate = useNavigate();
@@ -56,14 +57,18 @@ export function PackagesPage() {
               <div className="pt-4 border-t border-[#F3E8EC] space-y-3">
                 <div className="flex items-baseline justify-between">
                   <div>
-                    <span className="text-[24px] font-bold text-[#2B151F] tabular-nums">{formatCurrency(pkg.price, false)}</span>
-                    {pkg.originalPrice !== undefined && (
+                    <span className="text-[24px] font-bold text-[#2B151F] tabular-nums">{formatPrice(pkg.price)}</span>
+                    {priceDisplay(pkg.price, pkg.originalPrice).originalPrice !== undefined && (
                       <span className="ms-2 text-[13px] text-[#B5A0A8] line-through tabular-nums">
-                        {formatCurrency(pkg.originalPrice, false)}
+                        {formatPrice(pkg.originalPrice)}
                       </span>
                     )}
                   </div>
-                  {pkg.savings > 0 && <span className="text-[12px] font-bold text-[#10B981]">توفير {pkg.savings} ر.س</span>}
+                  {priceDisplay(pkg.price, pkg.originalPrice).discountAmount > 0 && (
+                    <span className="text-[12px] font-bold text-[#10B981]">
+                      توفير {formatPrice(priceDisplay(pkg.price, pkg.originalPrice).discountAmount)}
+                    </span>
+                  )}
                 </div>
                 {/* Grid, not flex: Button is `shrink-0` + `w-full`, so two of them in a flex row each claim 100% width
                     and the second overflows the card (and the page, in RTL). Two equal grid columns keep both inside. */}
