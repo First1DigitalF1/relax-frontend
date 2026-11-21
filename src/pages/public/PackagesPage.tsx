@@ -1,15 +1,14 @@
 import { Check } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { PackageBookingUnavailable } from '@/src/components/feature/packages/PackageBookingUnavailable';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { usePublicPackages } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
-import { useCartStore } from '@/src/stores/cartStore';
 
 export function PackagesPage() {
   const navigate = useNavigate();
   const { data: packages = [] } = usePublicPackages();
-  const addPackage = useCartStore((s) => s.addPackage);
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
@@ -55,17 +54,7 @@ export function PackagesPage() {
                 <Button variant="secondary" size="sm" fullWidth onClick={() => navigate(`/packages/${pkg.slug}`)}>
                   التفاصيل
                 </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  fullWidth
-                  onClick={() => {
-                    addPackage(pkg);
-                    navigate('/booking');
-                  }}
-                >
-                  احجزي الباقة
-                </Button>
+                <PackageBookingUnavailable fullWidth />
               </div>
             </div>
           </Card>

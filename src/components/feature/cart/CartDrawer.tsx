@@ -1,5 +1,10 @@
 import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  PACKAGE_BOOKING_CONTACT_LABEL,
+  PACKAGE_BOOKING_CONTACT_PATH,
+  PACKAGE_BOOKING_UNAVAILABLE_LABEL,
+} from '@/src/components/feature/packages/packages';
 import { Button } from '@/src/components/ui/Button';
 import { Drawer } from '@/src/components/ui/Drawer';
 import { usePublicServices } from '@/src/hooks/useServices';
@@ -107,6 +112,19 @@ export function CartDrawer() {
                       {formatDuration(item.durationMinutes)}
                       {item.addons.length > 0 ? ` · ${item.addons.length} إضافات` : ''}
                     </div>
+                    {item.type === 'PACKAGE' && (
+                      // S4: kept in the cart, but not bookable yet.
+                      <div className="text-[12px] text-[#B45309] mt-0.5">
+                        {PACKAGE_BOOKING_UNAVAILABLE_LABEL} ·{' '}
+                        <Link
+                          to={PACKAGE_BOOKING_CONTACT_PATH}
+                          onClick={() => setDrawerOpen(false)}
+                          className="font-medium underline underline-offset-2"
+                        >
+                          {PACKAGE_BOOKING_CONTACT_LABEL}
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <button

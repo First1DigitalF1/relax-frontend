@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Gift, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  PACKAGE_BOOKING_CONTACT_LABEL,
+  PACKAGE_BOOKING_CONTACT_PATH,
+  PACKAGE_BOOKING_UNAVAILABLE_LABEL,
+} from '@/src/components/feature/packages/packages';
 import { AlertBanner } from '@/src/components/ui/AlertBanner';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -35,7 +40,9 @@ export function BookingPage() {
   const { data: services = [] } = usePublicServices();
   const { data: citiesData } = useCities();
   const { data: staff = [] } = useStaff();
-  const { items: cartItems, clearCart } = useCartStore();
+  const { items: cartItems, completeServiceBooking } = useCartStore();
+  // S4: packages cannot be booked yet; they stay in the cart and are listed in a notice below.
+  const cartPackages = cartItems.filter((i) => i.type === 'PACKAGE');
 
   // Storefront: active cities, and active branches of active cities only (the API already does this for visitors;
   // this also covers mock mode and an admin browsing the storefront).
@@ -154,7 +161,8 @@ export function BookingPage() {
         addressOverride: `${activeCity?.nameAr ?? 'الرياض'}، ${district}، ${street}`,
       });
 
-      clearCart();
+      // S4: remove only the booked service (one unit); packages and other cart items are kept.
+      completeServiceBooking(service.id);
       setConfirmedResult(res);
       triggerLuxuryConfetti();
       playSoftChime();
@@ -276,6 +284,15 @@ export function BookingPage() {
               <AlertBanner variant="warning" title="الحجز الإلكتروني غير متاح حالياً">
                 نعمل على تفعيل الحجز عبر الموقع قريباً. يمكنكِ تصفح الخدمات والأسعار الآن، وللحجز تواصلي معنا عبر صفحة
                 «تواصل معنا».
+              </AlertBanner>
+            )}
+            {cartPackages.length > 0 && (
+              <AlertBanner variant="info" title={PACKAGE_BOOKING_UNAVAILABLE_LABEL}>
+                الباقات في سلتك ({cartPackages.map((p) => p.name).join('، ')}) لا تُضمَّن في هذا الحجز، وستبقى محفوظة في
+                السلة.{' '}
+                <Link to={PACKAGE_BOOKING_CONTACT_PATH} className="font-bold underline underline-offset-2">
+                  {PACKAGE_BOOKING_CONTACT_LABEL}
+                </Link>
               </AlertBanner>
             )}
             {step === 1 && (

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Accordion } from '@/src/components/ui/Accordion';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
+import { PackageBookingUnavailable } from '@/src/components/feature/packages/PackageBookingUnavailable';
 import { Skeleton } from '@/src/components/ui/Skeleton';
 import { SEED_FAQS } from '@/src/data/cms';
 import { SEED_REVIEWS } from '@/src/data/reviews';
@@ -17,7 +18,6 @@ export function HomePage() {
   const { data: packages = [] } = usePublicPackages();
   const { data: citiesData } = useCities();
   const addService = useCartStore((s) => s.addService);
-  const addPackage = useCartStore((s) => s.addPackage);
 
   const featuredServices = services.slice(0, 6);
   // Storefront: active cities only (also in mock mode and for an admin browsing the storefront).
@@ -239,9 +239,7 @@ export function HomePage() {
                       </div>
                     )}
                   </div>
-                  <Button variant="primary" size="sm" onClick={() => addPackage(pkg)}>
-                    اختاري الباقة
-                  </Button>
+                  <PackageBookingUnavailable />
                 </div>
               </Card>
             ))}

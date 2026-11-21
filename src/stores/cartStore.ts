@@ -24,6 +24,8 @@ interface CartState {
   updateQuantity: (cartItemId: string, quantity: number) => void;
   setCouponCode: (code: string) => void;
   clearCart: () => void;
+  /** S4: after a single-service booking, remove one unit of that service only; packages and other items stay. */
+  completeServiceBooking: (serviceId: string) => void;
 }
 
 export const useCartStore = create<CartState>()(
@@ -119,6 +121,11 @@ export const useCartStore = create<CartState>()(
 
       clearCart() {
         set({ items: [], couponCode: '' });
+      },
+
+      completeServiceBooking(serviceId) {
+        const line = get().items.find((i) => i.type === 'SERVICE' && i.itemId === serviceId);
+        if (line) get().updateQuantity(line.id, line.quantity - 1);
       },
     }),
     {

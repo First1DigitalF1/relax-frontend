@@ -8,6 +8,15 @@ export function isPackageVisibleToVisitors(pkg: Pick<SpaPackage, 'active' | 'has
   return pkg.active && !pkg.hasUnavailableServices;
 }
 
+/**
+ * S4 (D3): customers cannot book packages yet (the booking flow books a single service, and real orders wait for W4).
+ * Package booking buttons are disabled everywhere on the storefront, in mock and real-API mode alike, with this label
+ * and a link to the existing in-app contact page (the same `/contact` route as the footer).
+ */
+export const PACKAGE_BOOKING_UNAVAILABLE_LABEL = 'حجز الباقات قريباً';
+export const PACKAGE_BOOKING_CONTACT_PATH = '/contact';
+export const PACKAGE_BOOKING_CONTACT_LABEL = 'تواصلي معنا للحجز';
+
 /** D2: max(0, originalPrice - price), rounded to halalas; 0 without originalPrice. */
 export function packageSavings(price: number, originalPrice: number | undefined): number {
   if (originalPrice === undefined || originalPrice === null) return 0;

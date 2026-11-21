@@ -1,17 +1,15 @@
 import { ArrowRight, Check, Clock } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button } from '@/src/components/ui/Button';
+import { PackageBookingUnavailable } from '@/src/components/feature/packages/PackageBookingUnavailable';
 import { Card } from '@/src/components/ui/Card';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { usePublicPackages } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
-import { useCartStore } from '@/src/stores/cartStore';
 
 export function PackageDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { data: packages = [] } = usePublicPackages();
-  const addPackage = useCartStore((s) => s.addPackage);
 
   const pkg = packages.find((p) => p.slug === slug || p.id === slug);
 
@@ -73,19 +71,7 @@ export function PackageDetailPage() {
         </div>
 
         <div className="pt-4 flex flex-wrap gap-3">
-          <Button
-            variant="primary"
-            size="lg"
-            onClick={() => {
-              addPackage(pkg);
-              navigate('/booking');
-            }}
-          >
-            احجزي الباقة الآن
-          </Button>
-          <Button variant="secondary" size="lg" onClick={() => addPackage(pkg)}>
-            أضيفي للسلة
-          </Button>
+          <PackageBookingUnavailable size="lg" />
         </div>
       </Card>
     </div>
