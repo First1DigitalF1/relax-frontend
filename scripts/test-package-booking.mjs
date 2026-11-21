@@ -133,24 +133,25 @@ try {
   const [s1, s2] = services;
   const pkg = visible[0];
 
-  await t('completeServiceBooking removes one unit of the booked service only; packages and other items stay', () => {
+  await t('completeServiceBooking removes one unit of the booked line only; packages and other items stay', () => {
     cart().clearCart();
-    cart().addService(s1);
-    cart().addService(s1); // quantity 2
+    const s1Line = cart().addService(s1);
+    cart().addService(s1); // quantity 2, same line
     cart().addService(s2);
     cart().addPackage(pkg); // e.g. a package kept from before S4
-    cart().completeServiceBooking(s1.id);
+    cart().completeServiceBooking(s1Line); // S7-1: by line id
     const items = cart().items;
     assert.equal(items.find((i) => i.itemId === s1.id)?.quantity, 1);
     assert.ok(items.some((i) => i.type === 'SERVICE' && i.itemId === s2.id));
     assert.ok(items.some((i) => i.type === 'PACKAGE' && i.itemId === pkg.id));
-    cart().completeServiceBooking(s1.id);
+    cart().completeServiceBooking(s1Line);
     assert.ok(!cart().items.some((i) => i.itemId === s1.id), 'line removed at quantity 0');
     assert.deepEqual(cart().items.map((i) => i.itemId).sort(), [s2.id, pkg.id].sort());
   });
-  await t('completeServiceBooking with a service that is not in the cart changes nothing', () => {
+  await t('completeServiceBooking with a line id that is not in the cart changes nothing', () => {
     const before = JSON.stringify(cart().items);
-    cart().completeServiceBooking('srv-not-in-cart');
+    cart().completeServiceBooking('cart-not-in-cart');
+    cart().completeServiceBooking(s2.id); // a service id is not a line id
     assert.equal(JSON.stringify(cart().items), before);
   });
   await t('the kept package is still persisted in the cart (lets_relax_cart_v1)', () => {
@@ -161,8 +162,8 @@ try {
   await t('BookingPage: no clearCart; only the booked service is removed; packages in the cart get a notice', () => {
     const s = src('src/pages/public/BookingPage.tsx');
     assert.ok(!/clearCart/.test(s), 'clearCart must not be used');
-    assert.match(s, /completeServiceBooking\(service\.id\);/);
-    assert.ok(s.indexOf('completeServiceBooking(service.id)') > s.indexOf('await api.createOrder('), 'only after a successful order');
+    assert.match(s, /if \(bookedLine\) completeServiceBooking\(bookedLine\.id\);/);
+    assert.ok(s.indexOf('completeServiceBooking(bookedLine.id)') > s.indexOf('await api.createOrder('), 'only after a successful order');
     assert.match(s, /\{cartPackages\.length > 0 && \(\s*<AlertBanner variant="info" title=\{PACKAGE_BOOKING_UNAVAILABLE_LABEL\}>/);
     assert.match(s, /<Link to=\{PACKAGE_BOOKING_CONTACT_PATH\}/);
   });

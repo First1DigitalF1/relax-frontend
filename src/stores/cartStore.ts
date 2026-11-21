@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import {
+  cartLineMergeKey,
+  cartMergeKey,
+  ensureCartLineIds,
+  newCartLineId,
+} from '@/src/components/feature/cart/cartLines';
 import type { ServiceAddon, SpaPackage, SpaService } from '@/src/types/domain';
 
 export interface CartItem {
@@ -18,14 +24,18 @@ interface CartState {
   drawerOpen: boolean;
   couponCode: string;
   setDrawerOpen: (open: boolean) => void;
-  addService: (service: SpaService, addons?: ServiceAddon[]) => void;
+  /** Adds one unit; returns the affected line id (S7-1). */
+  addService: (service: SpaService, addons?: ServiceAddon[]) => string;
   addPackage: (pkg: SpaPackage) => void;
   removeItem: (cartItemId: string) => void;
   updateQuantity: (cartItemId: string, quantity: number) => void;
   setCouponCode: (code: string) => void;
   clearCart: () => void;
-  /** S4: after a single-service booking, remove one unit of that service only; packages and other items stay. */
-  completeServiceBooking: (serviceId: string) => void;
+  /**
+   * After a single-service booking: one unit of exactly this line (by line id) is consumed; the line is removed only
+   * at quantity 0. Other lines, packages and quantities stay. An unknown id changes nothing (S4, S7-1).
+   */
+  completeServiceBooking: (lineId: string) => void;
 }
 
 export const useCartStore = create<CartState>()(
@@ -40,9 +50,9 @@ export const useCartStore = create<CartState>()(
       },
 
       addService(service, addons = []) {
-        const existing = get().items.find(
-          (i) => i.type === 'SERVICE' && i.itemId === service.id && i.addons.length === addons.length
-        );
+        // S7-1: merge only into a line with the same service AND exactly the same add-on set (order irrelevant).
+        const key = cartMergeKey('SERVICE', service.id, addons.map((a) => a.id));
+        const existing = get().items.find((i) => i.type === 'SERVICE' && cartLineMergeKey(i) === key);
         if (existing) {
           set({
             items: get().items.map((i) =>
@@ -50,15 +60,16 @@ export const useCartStore = create<CartState>()(
             ),
             drawerOpen: true,
           });
-          return;
+          return existing.id; // the line keeps its id
         }
         const addonsTotal = addons.reduce((s, a) => s + a.price, 0);
         const addonsDur = addons.reduce((s, a) => s + a.durationMinutes, 0);
+        const id = newCartLineId(get().items.map((i) => i.id));
         set({
           items: [
             ...get().items,
             {
-              id: `cart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              id,
               type: 'SERVICE',
               itemId: service.id,
               name: service.nameAr,
@@ -70,6 +81,7 @@ export const useCartStore = create<CartState>()(
           ],
           drawerOpen: true,
         });
+        return id;
       },
 
       addPackage(pkg) {
@@ -87,7 +99,7 @@ export const useCartStore = create<CartState>()(
           items: [
             ...get().items,
             {
-              id: `cart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              id: newCartLineId(get().items.map((i) => i.id)),
               type: 'PACKAGE',
               itemId: pkg.id,
               name: pkg.nameAr,
@@ -123,13 +135,28 @@ export const useCartStore = create<CartState>()(
         set({ items: [], couponCode: '' });
       },
 
-      completeServiceBooking(serviceId) {
-        const line = get().items.find((i) => i.type === 'SERVICE' && i.itemId === serviceId);
+      completeServiceBooking(lineId) {
+        // Only service lines are consumed by a booking; a package line id changes nothing (S4).
+        const line = get().items.find((i) => i.id === lineId && i.type === 'SERVICE');
         if (line) get().updateQuantity(line.id, line.quantity - 1);
       },
     }),
     {
       name: 'lets_relax_cart_v1',
+      // v1 (S7-1): same saved shape. Bumping the version makes zustand run `migrate` once for carts saved before S7-1
+      // and save the result, so a legacy line without an id gets its new id exactly once (never on every load).
+      version: 1,
+      migrate: (persisted) => persisted as CartState,
+      // Saved lines keep their ids, order, contents and quantities: nothing is merged, deduplicated or removed.
+      // Only a line without a usable (or with a repeated) id receives a new unique one.
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<CartState>;
+        return {
+          ...current,
+          ...saved,
+          items: Array.isArray(saved.items) ? ensureCartLineIds(saved.items) : current.items,
+        };
+      },
     }
   )
 );

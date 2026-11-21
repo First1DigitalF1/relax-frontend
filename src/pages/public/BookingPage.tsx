@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Gift, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Link, useNavigate } from 'react-router-dom';
+import { cartLineMergeKey, cartMergeKey } from '@/src/components/feature/cart/cartLines';
 import {
   PACKAGE_BOOKING_CONTACT_LABEL,
   PACKAGE_BOOKING_CONTACT_PATH,
@@ -162,8 +163,11 @@ export function BookingPage() {
         addressOverride: `${activeCity?.nameAr ?? 'الرياض'}، ${district}، ${street}`,
       });
 
-      // S4: remove only the booked service (one unit); packages and other cart items are kept.
-      completeServiceBooking(service.id);
+      // S4/S7-1: consume one unit of the cart line that exactly matches what was booked (service + add-on set), by its
+      // line id. Packages and all other lines are kept; if no line matches, the cart is not touched.
+      const bookedKey = cartMergeKey('SERVICE', service.id, selectedAddonIds);
+      const bookedLine = cartItems.find((i) => i.type === 'SERVICE' && cartLineMergeKey(i) === bookedKey);
+      if (bookedLine) completeServiceBooking(bookedLine.id);
       setConfirmedResult(res);
       triggerLuxuryConfetti();
       playSoftChime();
