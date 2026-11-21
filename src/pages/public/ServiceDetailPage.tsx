@@ -5,7 +5,7 @@ import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Checkbox } from '@/src/components/ui/Checkbox';
 import { EmptyState } from '@/src/components/ui/EmptyState';
-import { useServices } from '@/src/hooks/useServices';
+import { usePublicServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { localizedHighlights } from '@/src/components/feature/services/highlights';
 import { useCartStore } from '@/src/stores/cartStore';
@@ -14,7 +14,7 @@ import { useUiStore } from '@/src/stores/uiStore';
 export function ServiceDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { data: services = [] } = useServices();
+  const { data: services = [] } = usePublicServices();
   const addService = useCartStore((s) => s.addService);
   const locale = useUiStore((s) => s.locale);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);

@@ -12,7 +12,7 @@ import { Select } from '@/src/components/ui/Select';
 import { Switch } from '@/src/components/ui/Switch';
 import { TimePicker } from '@/src/components/ui/TimePicker';
 import { useCities } from '@/src/hooks/useCities';
-import { useServices } from '@/src/hooks/useServices';
+import { usePublicServices } from '@/src/hooks/useServices';
 import { useStaff } from '@/src/hooks/useStaff';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
@@ -32,7 +32,7 @@ const STEPS = [
 export function BookingPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { data: services = [] } = useServices();
+  const { data: services = [] } = usePublicServices();
   const { data: citiesData } = useCities();
   const { data: staff = [] } = useStaff();
   const { items: cartItems, clearCart } = useCartStore();

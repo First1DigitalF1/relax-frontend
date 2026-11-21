@@ -1,11 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isPackageVisibleToVisitors } from '@/src/components/feature/packages/packages';
+import { selectPublicServices } from '@/src/components/feature/services/services';
 import { api, type PackageInput, type PackagePatch, type ServiceCategoryInput, type ServiceInput } from '@/src/lib/api';
 
+/** All services the caller may see (admin: inactive included). For admin screens; storefront uses usePublicServices. */
 export function useServices() {
   return useQuery({
     queryKey: ['services'],
     queryFn: () => api.getServices(),
+  });
+}
+
+/** Visitor-facing pages: active services only, in mock and real mode (same ['services'] cache as useServices). */
+export function usePublicServices() {
+  return useQuery({
+    queryKey: ['services'],
+    queryFn: () => api.getServices(),
+    select: selectPublicServices,
   });
 }
 

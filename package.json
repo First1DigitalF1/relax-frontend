@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:packages-data": "node scripts/test-packages-data.mjs",
-    "test:package-form": "node scripts/test-package-form.mjs"
+    "test:package-form": "node scripts/test-package-form.mjs",
+    "test:public-services": "node scripts/test-public-services.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

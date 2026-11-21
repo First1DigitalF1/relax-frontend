@@ -7,13 +7,13 @@ import { Skeleton } from '@/src/components/ui/Skeleton';
 import { SEED_FAQS } from '@/src/data/cms';
 import { SEED_REVIEWS } from '@/src/data/reviews';
 import { useCities } from '@/src/hooks/useCities';
-import { usePublicPackages, useServices } from '@/src/hooks/useServices';
+import { usePublicPackages, usePublicServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { data: services = [], isLoading: loadingServices } = useServices();
+  const { data: services = [], isLoading: loadingServices } = usePublicServices();
   const { data: packages = [] } = usePublicPackages();
   const { data: citiesData } = useCities();
   const addService = useCartStore((s) => s.addService);

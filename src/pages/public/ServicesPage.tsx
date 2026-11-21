@@ -7,13 +7,13 @@ import { EmptyState } from '@/src/components/ui/EmptyState';
 import { Input } from '@/src/components/ui/Input';
 import { Skeleton } from '@/src/components/ui/Skeleton';
 import { Tabs } from '@/src/components/ui/Tabs';
-import { useServices } from '@/src/hooks/useServices';
+import { usePublicServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function ServicesPage() {
   const navigate = useNavigate();
-  const { data: services = [], isLoading } = useServices();
+  const { data: services = [], isLoading } = usePublicServices();
   const addService = useCartStore((s) => s.addService);
 
   const [search, setSearch] = useState('');

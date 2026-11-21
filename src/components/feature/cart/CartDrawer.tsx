@@ -2,14 +2,14 @@ import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-re
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/src/components/ui/Button';
 import { Drawer } from '@/src/components/ui/Drawer';
-import { useServices } from '@/src/hooks/useServices';
+import { usePublicServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function CartDrawer() {
   const navigate = useNavigate();
   const { items, drawerOpen, setDrawerOpen, removeItem, updateQuantity, addService } = useCartStore();
-  const { data: services = [] } = useServices();
+  const { data: services = [] } = usePublicServices();
 
   const trendingServices = services.filter((s) => s.popular).slice(0, 3);
   const totalAmount = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
