@@ -5,7 +5,8 @@ import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { Input } from '@/src/components/ui/Input';
-import { Skeleton } from '@/src/components/ui/Skeleton';
+import { catalogListState } from '@/src/components/feature/catalog/catalogState';
+import { CatalogGridSkeleton, CatalogLoadError } from '@/src/components/feature/catalog/CatalogStates';
 import { Tabs } from '@/src/components/ui/Tabs';
 import { usePublicServices } from '@/src/hooks/useServices';
 import { formatCurrency, formatDuration } from '@/src/lib/formatters';
@@ -13,7 +14,9 @@ import { useCartStore } from '@/src/stores/cartStore';
 
 export function ServicesPage() {
   const navigate = useNavigate();
-  const { data: services = [], isLoading } = usePublicServices();
+  const servicesQuery = usePublicServices();
+  const services = servicesQuery.data ?? [];
+  const view = catalogListState(servicesQuery); // S5
   const addService = useCartStore((s) => s.addService);
 
   const [search, setSearch] = useState('');
@@ -61,12 +64,17 @@ export function ServicesPage() {
         }))}
       />
 
-      {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-64" rounded="lg" />
-          ))}
-        </div>
+      {view === 'loading' ? (
+        <CatalogGridSkeleton />
+      ) : view === 'error' ? (
+        <CatalogLoadError kind="services" onRetry={() => void servicesQuery.refetch()} />
+      ) : services.length === 0 ? (
+        <EmptyState
+          title="لا توجد خدمات متاحة حالياً"
+          description="نعمل على تجهيز خدماتنا، يمكنكِ التواصل معنا للاستفسار."
+          actionLabel="تواصلي معنا"
+          onAction={() => navigate('/contact')}
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           title={`لم نجد خدمات مطابقة لـ «${search}»`}

@@ -1,5 +1,7 @@
 import { ArrowRight, Check, Clock } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { catalogDetailState } from '@/src/components/feature/catalog/catalogState';
+import { CatalogDetailSkeleton, CatalogLoadError } from '@/src/components/feature/catalog/CatalogStates';
 import { PackageBookingUnavailable } from '@/src/components/feature/packages/PackageBookingUnavailable';
 import { Card } from '@/src/components/ui/Card';
 import { EmptyState } from '@/src/components/ui/EmptyState';
@@ -9,10 +11,21 @@ import { formatCurrency, formatDuration } from '@/src/lib/formatters';
 export function PackageDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { data: packages = [] } = usePublicPackages();
+  const packagesQuery = usePublicPackages();
+  const packages = packagesQuery.data ?? [];
 
   const pkg = packages.find((p) => p.slug === slug || p.id === slug);
+  // S5: no "not found" while loading; an error state with retry when the request failed.
+  const view = catalogDetailState(packagesQuery, Boolean(pkg));
 
+  if (view === 'loading') return <CatalogDetailSkeleton />;
+  if (view === 'error') {
+    return (
+      <div className="max-w-[1280px] mx-auto px-4 py-16">
+        <CatalogLoadError kind="packages" onRetry={() => void packagesQuery.refetch()} />
+      </div>
+    );
+  }
   if (!pkg) {
     return (
       <div className="max-w-[1280px] mx-auto px-4 py-16">

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ArrowRight, Check, Clock, Sparkles, Star } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { catalogDetailState } from '@/src/components/feature/catalog/catalogState';
+import { CatalogDetailSkeleton, CatalogLoadError } from '@/src/components/feature/catalog/CatalogStates';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Checkbox } from '@/src/components/ui/Checkbox';
@@ -14,13 +16,24 @@ import { useUiStore } from '@/src/stores/uiStore';
 export function ServiceDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { data: services = [] } = usePublicServices();
+  const servicesQuery = usePublicServices();
+  const services = servicesQuery.data ?? [];
   const addService = useCartStore((s) => s.addService);
   const locale = useUiStore((s) => s.locale);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
 
   const service = services.find((s) => s.slug === slug || s.id === slug);
+  // S5: no "not found" while loading; an error state with retry when the request failed.
+  const view = catalogDetailState(servicesQuery, Boolean(service));
 
+  if (view === 'loading') return <CatalogDetailSkeleton />;
+  if (view === 'error') {
+    return (
+      <div className="max-w-[1280px] mx-auto px-4 py-16">
+        <CatalogLoadError kind="services" onRetry={() => void servicesQuery.refetch()} />
+      </div>
+    );
+  }
   if (!service) {
     return (
       <div className="max-w-[1280px] mx-auto px-4 py-16">
