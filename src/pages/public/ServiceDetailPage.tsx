@@ -153,8 +153,9 @@ export function ServiceDetailPage() {
                 size="lg"
                 fullWidth
                 onClick={() => {
-                  addService(service, chosenAddons);
-                  navigate('/booking');
+                  // S7-3: book exactly the line just added (or incremented); the id is only a selector.
+                  const lineId = addService(service, chosenAddons);
+                  navigate(`/booking?line=${encodeURIComponent(lineId)}`);
                 }}
               >
                 احجزي هذه الجلسة الآن

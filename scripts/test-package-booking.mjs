@@ -162,8 +162,8 @@ try {
   await t('BookingPage: no clearCart; only the booked service is removed; packages in the cart get a notice', () => {
     const s = src('src/pages/public/BookingPage.tsx');
     assert.ok(!/clearCart/.test(s), 'clearCart must not be used');
-    assert.match(s, /if \(bookedLine\) completeServiceBooking\(bookedLine\.id\);/);
-    assert.ok(s.indexOf('completeServiceBooking(bookedLine.id)') > s.indexOf('await api.createOrder('), 'only after a successful order');
+    assert.match(s, /if \(lineToConsume\) completeServiceBooking\(lineToConsume\);/);
+    assert.ok(s.indexOf('completeServiceBooking(lineToConsume)') > s.indexOf('await api.createOrder('), 'only after a successful order');
     assert.match(s, /\{cartPackages\.length > 0 && \(\s*<AlertBanner variant="info" title=\{PACKAGE_BOOKING_UNAVAILABLE_LABEL\}>/);
     assert.match(s, /<Link to=\{PACKAGE_BOOKING_CONTACT_PATH\}/);
   });

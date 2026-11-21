@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Gift, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Link, useNavigate } from 'react-router-dom';
-import { cartLineMergeKey, cartMergeKey } from '@/src/components/feature/cart/cartLines';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  CART_STATUS_LABELS,
+  lineToConsumeAfterBooking,
+  selectBookingLine,
+  type BookingLineReason,
+  type CartLineStatus,
+} from '@/src/components/feature/cart/cartLines';
 import {
   PACKAGE_BOOKING_CONTACT_LABEL,
   PACKAGE_BOOKING_CONTACT_PATH,
@@ -17,6 +23,7 @@ import { RadioGroup } from '@/src/components/ui/RadioGroup';
 import { Select } from '@/src/components/ui/Select';
 import { Switch } from '@/src/components/ui/Switch';
 import { TimePicker } from '@/src/components/ui/TimePicker';
+import { useReconciledCart } from '@/src/hooks/useCart';
 import { useCities } from '@/src/hooks/useCities';
 import { usePublicServices } from '@/src/hooks/useServices';
 import { useStaff } from '@/src/hooks/useStaff';
@@ -24,6 +31,7 @@ import { useToast } from '@/src/hooks/useToast';
 import { api, ORDER_CREATION_AVAILABLE } from '@/src/lib/api';
 import { playSoftChime, triggerLuxuryConfetti } from '@/src/lib/celebrations';
 import { formatDuration, formatTime12h } from '@/src/lib/formatters';
+import { bookingTotals } from '@/src/lib/orderTotals';
 import { formatPrice } from '@/src/lib/pricing';
 import { cn } from '@/src/lib/utils';
 import { useCartStore } from '@/src/stores/cartStore';
@@ -35,6 +43,25 @@ const STEPS = [
   { id: 3, title: 'الموعد والأخصائية' },
   { id: 4, title: 'التأكيد والدفع' },
 ];
+
+/** S7-3: the service + add-ons being booked, and the cart line they came from (null = not from the cart). */
+interface Selection {
+  serviceId: string | null;
+  addonIds: string[];
+  lineId: string | null;
+}
+interface StartChoice extends Selection {
+  reason: BookingLineReason;
+  unavailableStatus?: CartLineStatus;
+}
+
+function unavailableStartLabel(status: CartLineStatus | undefined): string {
+  if (status === 'PACKAGE_NOT_BOOKABLE') return PACKAGE_BOOKING_UNAVAILABLE_LABEL;
+  if (status === 'SERVICE_UNAVAILABLE' || status === 'ADDON_UNAVAILABLE' || status === 'INVALID') {
+    return CART_STATUS_LABELS[status];
+  }
+  return CART_STATUS_LABELS.SERVICE_UNAVAILABLE;
+}
 
 export function BookingPage() {
   const navigate = useNavigate();
@@ -52,12 +79,30 @@ export function BookingPage() {
   const branches = (citiesData?.branches ?? []).filter((b) => b.active && cities.some((c) => c.id === b.cityId));
 
   const [step, setStep] = useState(1);
-  // null = no service selected (the selected card was clicked again). Only SERVICE cart items preselect a service;
-  // package cart items are independent of this choice.
-  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(
-    cartItems.find((i) => i.type === 'SERVICE')?.itemId ?? 'srv-1'
-  );
-  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
+
+  // S7-3: which cart line the booking starts from. `?line=` is only a selector, matched against the current cart and
+  // the current reconciliation (prices and add-ons always come from the catalog). The choice is made once, when the
+  // services list is confirmed, and then frozen so later cart changes never switch the booking silently. There is no
+  // default service: without a bookable line the customer chooses one.
+  const [searchParams] = useSearchParams();
+  const requestedLineId = searchParams.get('line');
+  const reconciledCart = useReconciledCart();
+  const [startChoice, setStartChoice] = useState<StartChoice | null>(null);
+  if (startChoice === null && reconciledCart.servicesState === 'ready') {
+    const picked = selectBookingLine(reconciledCart.lines, requestedLineId);
+    setStartChoice({
+      reason: picked.reason,
+      unavailableStatus: picked.unavailableStatus,
+      serviceId: picked.line?.item.itemId ?? null,
+      addonIds: (picked.line?.item.addons ?? []).map((a) => a.id),
+      lineId: picked.line?.item.id ?? null,
+    });
+  }
+  // Once the customer changes the service or add-ons, their own selection replaces the starting one.
+  const [manualSelection, setManualSelection] = useState<Selection | null>(null);
+  const selection: Selection = manualSelection ?? startChoice ?? { serviceId: null, addonIds: [], lineId: null };
+  const selectedServiceId = selection.serviceId;
+  const selectedAddonIds = selection.addonIds;
   const [cityId, setCityId] = useState('city-riyadh');
   const [district, setDistrict] = useState('حي النرجس');
   const [street, setStreet] = useState('شارع ريحانة بنت زيد، فيلا 14');
@@ -79,34 +124,38 @@ export function BookingPage() {
 
   const [confirmedResult, setConfirmedResult] = useState<{ order: Order; booking: Booking } | null>(null);
 
-  const service =
-    selectedServiceId === null ? undefined : (services.find((s) => s.id === selectedServiceId) ?? services[0]);
+  // Never a substitute: an id that is not in the current public list means "no service selected".
+  const service = selectedServiceId === null ? undefined : services.find((s) => s.id === selectedServiceId);
   const activeCity = cities.find((c) => c.id === cityId) ?? cities[0];
   // Only a branch of the selected city; never another city's branch.
   const matchingBranch = activeCity ? branches.find((b) => b.cityId === activeCity.id) : undefined;
   const cityUnavailable = !activeCity || !matchingBranch;
   const selectedStaff = staff.find((st) => st.id === staffId) ?? staff[0];
 
-  const addonsTotal =
-    service?.addons
-      .filter((a) => selectedAddonIds.includes(a.id))
-      .reduce((sum, a) => sum + a.price, 0) ?? 0;
-
-  // Without a selected service there is nothing to price: no stale service, delivery fee or coupon in the total.
-  const gross = service ? service.price + addonsTotal + (activeCity?.deliveryFee ?? 0) : 0;
-  const couponDiscount = !service
-    ? 0
-    : couponCode.trim().toUpperCase() === 'RELAX20'
-      ? Math.round(gross * 0.2)
-      : couponCode.trim().toUpperCase() === 'WELCOME50'
-        ? 50
-        : 0;
-  const finalTotal = Math.max(0, gross - couponDiscount);
+  // S7-3: one shared calculation with the mock storefront order (lib/orderTotals): current catalog prices, coupon on
+  // service + add-ons only, delivery fee added after the discount. Without a selected service nothing is priced.
+  const selectedAddons = service?.addons.filter((a) => selectedAddonIds.includes(a.id)) ?? [];
+  const totals = bookingTotals({
+    servicePrice: service?.price ?? 0,
+    addonPrices: selectedAddons.map((a) => a.price),
+    deliveryFee: service ? (activeCity?.deliveryFee ?? 0) : 0,
+    couponCode,
+  });
+  const addonsTotal = selectedAddons.reduce((sum, a) => sum + a.price, 0);
+  const couponDiscount = totals.couponDiscount;
+  const deliveryFee = totals.deliveryFee;
+  const finalTotal = totals.total;
 
   const handleConfirmBooking = async () => {
     // S3 (D1): real-API mode has no order API yet. Stop before any mock client/order is created or success is shown.
     if (!ORDER_CREATION_AVAILABLE) {
       toast.error('الحجز الإلكتروني غير متاح حالياً، تواصلي معنا لإتمام الحجز');
+      return;
+    }
+    // S7-3: book only against a confirmed catalog. While the services list is loading or its last request failed
+    // (older cached data may include deactivated services), stop before any client/order is created or the cart changes.
+    if (reconciledCart.servicesState !== 'ready') {
+      toast.error('تعذّر التحقق من الخدمات والأسعار الحالية، يرجى المحاولة مرة أخرى');
       return;
     }
     if (!clientName.trim() || clientPhone.trim().length < 9) {
@@ -147,6 +196,7 @@ export function BookingPage() {
         startTime: time,
         addonIds: selectedAddonIds,
         couponCode: couponCode.trim() || undefined,
+        deliveryFee, // S7-3: the same fee shown in the summary is part of the order total
         isGift,
         giftDetails: isGift
           ? {
@@ -163,11 +213,15 @@ export function BookingPage() {
         addressOverride: `${activeCity?.nameAr ?? 'الرياض'}، ${district}، ${street}`,
       });
 
-      // S4/S7-1: consume one unit of the cart line that exactly matches what was booked (service + add-on set), by its
-      // line id. Packages and all other lines are kept; if no line matches, the cart is not touched.
-      const bookedKey = cartMergeKey('SERVICE', service.id, selectedAddonIds);
-      const bookedLine = cartItems.find((i) => i.type === 'SERVICE' && cartLineMergeKey(i) === bookedKey);
-      if (bookedLine) completeServiceBooking(bookedLine.id);
+      // S7-3: consume one unit of the selected cart line only, and only if what was booked is still exactly that line's
+      // variant. Packages and all other lines are kept; on failure (catch below) the cart is not touched.
+      const lineToConsume = lineToConsumeAfterBooking(
+        useCartStore.getState().items,
+        selection.lineId,
+        service.id,
+        selectedAddonIds
+      );
+      if (lineToConsume) completeServiceBooking(lineToConsume);
       setConfirmedResult(res);
       triggerLuxuryConfetti();
       playSoftChime();
@@ -303,6 +357,17 @@ export function BookingPage() {
             {step === 1 && (
               <div className="space-y-5">
                 <h2 className="text-[20px] font-bold text-[#2B151F]">اختاري الخدمة والإضافات</h2>
+                {startChoice?.reason === 'LINE_MISSING' && (
+                  <AlertBanner variant="warning" title="لم نجد هذا العنصر في سلتك">
+                    ربما حُجز أو حُذف من السلة. اختاري الخدمة التي تريدينها من القائمة.
+                  </AlertBanner>
+                )}
+                {startChoice?.reason === 'LINE_UNAVAILABLE' && (
+                  <AlertBanner variant="warning" title="العنصر المحدد من السلة غير متاح للحجز حالياً">
+                    {unavailableStartLabel(startChoice.unavailableStatus)}. اختاري خدمة أخرى من القائمة، وسيبقى العنصر
+                    محفوظاً في سلتك.
+                  </AlertBanner>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {services.map((srv) => {
                     const active = srv.id === selectedServiceId;
@@ -311,11 +376,11 @@ export function BookingPage() {
                         key={srv.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => {
+                        onClick={() =>
                           // Clicking the selected service again deselects it; add-ons always reset with the service.
-                          setSelectedServiceId(active ? null : srv.id);
-                          setSelectedAddonIds([]);
-                        }}
+                          // The starting cart line is kept: it is consumed only if the booked variant still matches it.
+                          setManualSelection({ serviceId: active ? null : srv.id, addonIds: [], lineId: selection.lineId })
+                        }
                         className={cn(
                           'p-4 rounded-[12px] border text-start transition-all cursor-pointer space-y-1.5',
                           active
@@ -345,10 +410,14 @@ export function BookingPage() {
                           <button
                             key={addon.id}
                             type="button"
+                            aria-pressed={checked}
                             onClick={() =>
-                              setSelectedAddonIds((prev) =>
-                                checked ? prev.filter((id) => id !== addon.id) : [...prev, addon.id]
-                              )
+                              setManualSelection({
+                                ...selection,
+                                addonIds: checked
+                                  ? selection.addonIds.filter((id) => id !== addon.id)
+                                  : [...selection.addonIds, addon.id],
+                              })
                             }
                             className={cn(
                               'p-3 rounded-[10px] border text-start flex items-center justify-between gap-2 cursor-pointer',
@@ -564,10 +633,10 @@ export function BookingPage() {
                     <span className="tabular-nums">+{formatPrice(addonsTotal)}</span>
                   </div>
                 )}
-                {activeCity && activeCity.deliveryFee > 0 && (
+                {activeCity && deliveryFee > 0 && (
                   <div className="flex justify-between text-[#5A3F4B]">
                     <span>رسوم الوصول ({activeCity.nameAr})</span>
-                    <span className="tabular-nums">{formatPrice(activeCity.deliveryFee)}</span>
+                    <span className="tabular-nums">{formatPrice(deliveryFee)}</span>
                   </div>
                 )}
                 {couponDiscount > 0 && (

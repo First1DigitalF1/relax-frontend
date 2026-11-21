@@ -39,6 +39,7 @@ import { SEED_SERVICES } from '@/src/data/services';
 import { SEED_CLIENTS, SEED_DRIVERS, SEED_STAFF } from '@/src/data/users';
 import { getClientSegment } from '@/src/lib/constants';
 import { ApiError, http, USE_REAL_API } from '@/src/lib/http';
+import { storefrontCouponDiscount } from '@/src/lib/orderTotals';
 import { serviceHighlights } from '@/src/components/feature/services/highlights';
 import { mockPackageView } from '@/src/components/feature/packages/packages';
 import {
@@ -1565,7 +1566,12 @@ export const api = {
     const itemsNet = Math.max(0, itemsGross - itemsDiscount);
 
     let couponDiscount = 0;
-    if (payload.couponCode) {
+    if (payload.couponCode && payload.source === 'STOREFRONT') {
+      // S7-3: storefront bookings use the fixed approved storefront coupon table, exactly like BookingPage
+      // (lib/orderTotals). Admin marketing coupons do not apply to the storefront (documented limitation).
+      couponDiscount = storefrontCouponDiscount(payload.couponCode, itemsNet);
+    } else if (payload.couponCode) {
+      // Admin / other sources: unchanged database lookup + fallbacks.
       const coupon = db.coupons.find(
         (c) => c.code.toUpperCase() === payload.couponCode?.trim().toUpperCase() && c.active
       );

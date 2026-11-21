@@ -192,3 +192,55 @@ export function reconcileCart<T extends ReconcilableCartLine>(
     hasExcluded: lines.some((l) => !l.payable),
   };
 }
+
+// ───────────── S7-3: booking from a cart line ─────────────
+
+export type BookingLineReason = 'SELECTED' | 'FIRST_BOOKABLE' | 'LINE_MISSING' | 'LINE_UNAVAILABLE' | 'NONE';
+
+export interface BookingLineSelection<T extends ReconcilableCartLine = ReconcilableCartLine> {
+  /** The cart line the booking starts from (payable service line), or null = the customer must choose a service. */
+  line: ReconciledCartLine<T> | null;
+  reason: BookingLineReason;
+  /** For LINE_UNAVAILABLE: the status that made the requested line unbookable. */
+  unavailableStatus?: CartLineStatus;
+}
+
+/**
+ * Which cart line a booking starts from. `requestedLineId` (the `?line=` URL value) is only a selector: it is matched
+ * against the current cart and the current reconciliation; nothing else is read from the URL.
+ * 1. requested id found and payable -> SELECTED;
+ * 2. requested id given but missing / not payable -> no selection (LINE_MISSING / LINE_UNAVAILABLE), never another line;
+ * 3. no id -> the first payable service line (FIRST_BOOKABLE), else NONE.
+ */
+export function selectBookingLine<T extends ReconcilableCartLine>(
+  lines: ReconciledCartLine<T>[],
+  requestedLineId: string | null | undefined
+): BookingLineSelection<T> {
+  if (requestedLineId) {
+    const requested = lines.find((l) => l.item.id === requestedLineId);
+    if (!requested) return { line: null, reason: 'LINE_MISSING' };
+    // Packages are never payable, so a package line id also ends here (S4: packages cannot be booked).
+    if (!requested.payable || requested.item.type !== 'SERVICE') {
+      return { line: null, reason: 'LINE_UNAVAILABLE', unavailableStatus: requested.status };
+    }
+    return { line: requested, reason: 'SELECTED' };
+  }
+  const first = lines.find((l) => l.item.type === 'SERVICE' && l.payable);
+  return first ? { line: first, reason: 'FIRST_BOOKABLE' } : { line: null, reason: 'NONE' };
+}
+
+/**
+ * After a successful booking: the id of the cart line to consume, or null. Only the selected line, and only if what was
+ * booked is still exactly that line's variant (same service + same add-on set); a changed selection consumes nothing.
+ */
+export function lineToConsumeAfterBooking(
+  items: ReconcilableCartLine[],
+  selectedLineId: string | null,
+  bookedServiceId: string,
+  bookedAddonIds: string[]
+): string | null {
+  if (!selectedLineId) return null;
+  const line = items.find((i) => i.id === selectedLineId && i.type === 'SERVICE');
+  if (!line) return null;
+  return cartLineMergeKey(line) === cartMergeKey('SERVICE', bookedServiceId, bookedAddonIds) ? (line.id ?? null) : null;
+}
