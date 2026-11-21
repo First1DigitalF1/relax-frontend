@@ -1,3 +1,5 @@
+import { isValidPrice } from '@/src/lib/pricing';
+
 /**
  * S7-1: cart line identity.
  * - `id` (the lineId) is the unique, stable identity of a cart line ("cart-<time>-<rand>"). It never changes once set:
@@ -57,4 +59,136 @@ export function ensureCartLineIds<T extends CartLineLike>(items: T[]): T[] {
     taken.add(id);
     return { ...i, id };
   });
+}
+
+// ───────────── S7-2: reconciliation with the current public catalog ─────────────
+
+/**
+ * Status of a saved cart line against the current public catalog (S1-filtered services, D1-visible packages).
+ * Only OK and PRICE_CHANGED lines are payable; every other line stays visible in the cart and is excluded.
+ */
+export type CartLineStatus =
+  | 'OK'
+  | 'PRICE_CHANGED'
+  | 'SERVICE_UNAVAILABLE'
+  | 'ADDON_UNAVAILABLE'
+  | 'PACKAGE_NOT_BOOKABLE'
+  | 'INVALID'
+  | 'CHECKING';
+
+export const CART_PRICE_CHANGED_LABEL = 'تغيّر السعر';
+export const CART_STATUS_LABELS: Record<'SERVICE_UNAVAILABLE' | 'ADDON_UNAVAILABLE' | 'INVALID', string> = {
+  SERVICE_UNAVAILABLE: 'الخدمة غير متاحة حالياً',
+  ADDON_UNAVAILABLE: 'إحدى الإضافات لم تعد متاحة',
+  INVALID: 'لا يمكن حساب سعر هذا العنصر حالياً',
+};
+export const CART_REMOVE_HINT = 'يمكنكِ حذفها من السلة';
+
+/** Saved cart line fields used by reconciliation (the store's CartItem satisfies this). */
+export interface ReconcilableCartLine extends CartLineLike {
+  unitPrice: number;
+  durationMinutes: number;
+  quantity: number;
+}
+interface CatalogAddon {
+  id: string;
+  price: number;
+  durationMinutes: number;
+}
+interface CatalogService {
+  id: string;
+  price: number;
+  durationMinutes: number;
+  addons: CatalogAddon[];
+}
+interface CatalogPackage {
+  id: string;
+  price: number;
+  durationMinutes: number;
+}
+
+export interface ReconciledCartLine<T extends ReconcilableCartLine = ReconcilableCartLine> {
+  /** The saved line, untouched (id, quantity, add-ons, saved price). */
+  item: T;
+  status: CartLineStatus;
+  payable: boolean;
+  /** Current catalog price of one unit (service + its saved add-ons at today's prices); null when unknown. */
+  currentUnitPrice: number | null;
+  currentDurationMinutes: number | null;
+  /** currentUnitPrice × quantity for payable lines, 0 otherwise. */
+  lineTotal: number;
+}
+
+export interface ReconciledCart<T extends ReconcilableCartLine = ReconcilableCartLine> {
+  lines: ReconciledCartLine<T>[];
+  /** True once the services list is known; until then no service line is payable. */
+  ready: boolean;
+  payableTotal: number;
+  payableCount: number;
+  payableDurationMinutes: number;
+  hasExcluded: boolean;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const isPositiveInt = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0;
+
+function notPayable<T extends ReconcilableCartLine>(
+  item: T,
+  status: CartLineStatus,
+  currentUnitPrice: number | null = null,
+  currentDurationMinutes: number | null = null
+): ReconciledCartLine<T> {
+  return { item, status, payable: false, currentUnitPrice, currentDurationMinutes, lineTotal: 0 };
+}
+
+/** Pure: never changes the line. `services`/`packages` undefined = not loaded (or failed with no data). */
+export function reconcileCartLine<T extends ReconcilableCartLine>(
+  item: T,
+  services: CatalogService[] | undefined,
+  packages: CatalogPackage[] | undefined
+): ReconciledCartLine<T> {
+  if (item.type === 'PACKAGE') {
+    // S4: packages are never bookable from the cart; shown, never payable.
+    const pkg = packages?.find((p) => p.id === item.itemId);
+    return notPayable(item, 'PACKAGE_NOT_BOOKABLE', pkg && isValidPrice(pkg.price) ? pkg.price : null, pkg?.durationMinutes ?? null);
+  }
+  if (!services) return notPayable(item, 'CHECKING');
+  const service = services.find((s) => s.id === item.itemId);
+  if (!service) return notPayable(item, 'SERVICE_UNAVAILABLE');
+  // Any saved add-on that the service no longer offers makes the WHOLE line unavailable (never repriced without it).
+  const currentAddons = (item.addons ?? []).map((a) => service.addons.find((x) => x.id === a.id));
+  if (currentAddons.some((a) => !a)) return notPayable(item, 'ADDON_UNAVAILABLE');
+  const addons = currentAddons as CatalogAddon[];
+  if (!isValidPrice(service.price) || addons.some((a) => !isValidPrice(a.price)) || !isPositiveInt(item.quantity)) {
+    return notPayable(item, 'INVALID');
+  }
+  const unit = round2(service.price + addons.reduce((s, a) => s + a.price, 0));
+  const duration = service.durationMinutes + addons.reduce((s, a) => s + a.durationMinutes, 0);
+  const changed = !isValidPrice(item.unitPrice) || Math.abs(round2(item.unitPrice) - unit) > 0.005;
+  return {
+    item,
+    status: changed ? 'PRICE_CHANGED' : 'OK',
+    payable: true,
+    currentUnitPrice: unit,
+    currentDurationMinutes: duration,
+    lineTotal: round2(unit * item.quantity),
+  };
+}
+
+/** Pure reconciliation of the whole cart. Payable total = current prices of payable lines only. */
+export function reconcileCart<T extends ReconcilableCartLine>(
+  items: T[],
+  services: CatalogService[] | undefined,
+  packages: CatalogPackage[] | undefined
+): ReconciledCart<T> {
+  const lines = items.map((i) => reconcileCartLine(i, services, packages));
+  const payable = lines.filter((l) => l.payable);
+  return {
+    lines,
+    ready: services !== undefined,
+    payableTotal: round2(payable.reduce((s, l) => s + l.lineTotal, 0)),
+    payableCount: payable.reduce((s, l) => s + l.item.quantity, 0),
+    payableDurationMinutes: payable.reduce((s, l) => s + (l.currentDurationMinutes ?? 0) * l.item.quantity, 0),
+    hasExcluded: lines.some((l) => !l.payable),
+  };
 }

@@ -18,7 +18,8 @@
     "test:catalog-states": "node scripts/test-catalog-states.mjs",
     "test:pricing": "node scripts/test-pricing.mjs",
     "test:service-pricing": "node scripts/test-service-pricing.mjs",
-    "test:cart-integrity": "node scripts/test-cart-integrity.mjs"
+    "test:cart-integrity": "node scripts/test-cart-integrity.mjs",
+    "test:cart-reconcile": "node scripts/test-cart-reconcile.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -5,37 +5,72 @@ import {
   PACKAGE_BOOKING_CONTACT_PATH,
   PACKAGE_BOOKING_UNAVAILABLE_LABEL,
 } from '@/src/components/feature/packages/packages';
+import {
+  CART_PRICE_CHANGED_LABEL,
+  CART_REMOVE_HINT,
+  CART_STATUS_LABELS,
+} from '@/src/components/feature/cart/cartLines';
+import { CATALOG_RETRY_LABEL } from '@/src/components/feature/catalog/CatalogStates';
 import { Button } from '@/src/components/ui/Button';
 import { Drawer } from '@/src/components/ui/Drawer';
+import { useReconciledCart } from '@/src/hooks/useCart';
 import { usePublicServices } from '@/src/hooks/useServices';
 import { formatDuration } from '@/src/lib/formatters';
-import { formatPrice } from '@/src/lib/pricing';
+import { formatPrice, PRICE_UNAVAILABLE } from '@/src/lib/pricing';
+import { cn } from '@/src/lib/utils';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function CartDrawer() {
   const navigate = useNavigate();
   const { items, drawerOpen, setDrawerOpen, removeItem, updateQuantity, addService } = useCartStore();
   const { data: services = [] } = usePublicServices();
+  // S7-2: every saved line checked against the current public catalog; nothing in the store is changed here.
+  const cart = useReconciledCart();
+  const checked = cart.servicesState === 'ready';
 
   const trendingServices = services.filter((s) => s.popular).slice(0, 3);
-  const totalAmount = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-  const totalMinutes = items.reduce((sum, item) => sum + item.durationMinutes * item.quantity, 0);
+  // C1: the subtitle counts payable sessions only (current durations).
+  const subtitle =
+    items.length === 0
+      ? 'اختاري لحظات دلالك'
+      : !checked
+        ? 'جارٍ التحقق من السلة…'
+        : cart.payableCount > 0
+          ? `${cart.payableCount} جلسات متاحة · ${formatDuration(cart.payableDurationMinutes)}`
+          : 'لا توجد جلسات متاحة للحجز حالياً';
 
   return (
     <Drawer
       open={drawerOpen}
       onClose={() => setDrawerOpen(false)}
       title="سلة الحجز"
-      subtitle={items.length > 0 ? `${items.length} جلسات مختارة · ${formatDuration(totalMinutes)}` : 'اختاري لحظات دلالك'}
+      subtitle={subtitle}
       side="end"
       size="md"
       footer={
         items.length > 0 ? (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-[15px] font-bold text-[#2B151F]">
-              <span>الإجمالي التقديري</span>
-              <span className="text-[#CF3A69] tabular-nums">{formatPrice(totalAmount)}</span>
+              <span>الإجمالي المستحق</span>
+              {/* Current catalog prices of payable lines only; never shown before the services list is known. */}
+              <span className="text-[#CF3A69] tabular-nums" data-testid="cart-payable-total">
+                {checked ? formatPrice(cart.payableTotal) : PRICE_UNAVAILABLE}
+              </span>
             </div>
+            {cart.servicesState === 'loading' && (
+              <p className="text-[12px] text-[#8E717D]">جارٍ التحقق من الأسعار الحالية…</p>
+            )}
+            {cart.servicesState === 'error' && (
+              <div role="alert" className="flex items-center justify-between gap-3 text-[12px] text-[#B91C1C]">
+                <span>تعذّر التحقق من الأسعار الحالية، لذلك لا يظهر الإجمالي.</span>
+                <Button variant="secondary" size="sm" onClick={cart.retryServices}>
+                  {CATALOG_RETRY_LABEL}
+                </Button>
+              </div>
+            )}
+            {checked && cart.hasExcluded && (
+              <p className="text-[12px] text-[#8E717D]">لا يشمل الإجمالي الخدمات غير المتاحة والباقات.</p>
+            )}
             <Button
               variant="primary"
               size="lg"
@@ -97,74 +132,98 @@ export function CartDrawer() {
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className="p-4 rounded-[12px] border border-[#F3E8EC] bg-[#FEFCFD] space-y-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span className="w-9 h-9 rounded-[8px] bg-[#F4D4DE]/45 text-[#CF3A69] flex items-center justify-center shrink-0">
-                    <ShoppingBag className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[14px] font-bold text-[#2B151F]">{item.name}</div>
-                    <div className="text-[12px] text-[#8E717D] tabular-nums">
-                      {formatDuration(item.durationMinutes)}
-                      {item.addons.length > 0 ? ` · ${item.addons.length} إضافات` : ''}
-                    </div>
-                    {item.type === 'PACKAGE' && (
-                      // S4: kept in the cart, but not bookable yet.
-                      <div className="text-[12px] text-[#B45309] mt-0.5">
-                        {PACKAGE_BOOKING_UNAVAILABLE_LABEL} ·{' '}
-                        <Link
-                          to={PACKAGE_BOOKING_CONTACT_PATH}
-                          onClick={() => setDrawerOpen(false)}
-                          className="font-medium underline underline-offset-2"
-                        >
-                          {PACKAGE_BOOKING_CONTACT_LABEL}
-                        </Link>
+          {cart.lines.map((line) => {
+            const item = line.item;
+            // Lines that are known to be unavailable are muted; they stay in the cart until the customer removes them.
+            const unavailable = !line.payable && line.status !== 'CHECKING';
+            return (
+              <div
+                key={item.id}
+                data-cart-line={item.id}
+                data-cart-status={line.status}
+                className={cn(
+                  'p-4 rounded-[12px] border border-[#F3E8EC] bg-[#FEFCFD] space-y-3',
+                  unavailable && 'bg-[#FAF7F8] opacity-80'
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-[8px] bg-[#F4D4DE]/45 text-[#CF3A69] flex items-center justify-center shrink-0">
+                      <ShoppingBag className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-bold text-[#2B151F]">{item.name}</div>
+                      <div className="text-[12px] text-[#8E717D] tabular-nums">
+                        {formatDuration(line.currentDurationMinutes ?? item.durationMinutes)}
+                        {(item.addons ?? []).length > 0 ? ` · ${item.addons.length} إضافات` : ''}
                       </div>
-                    )}
+                      {line.status === 'PRICE_CHANGED' && (
+                        // C3: current price + notice only (no struck-through old price, which would read as a discount).
+                        <div className="text-[12px] font-medium text-[#B45309] mt-0.5">{CART_PRICE_CHANGED_LABEL}</div>
+                      )}
+                      {(line.status === 'SERVICE_UNAVAILABLE' ||
+                        line.status === 'ADDON_UNAVAILABLE' ||
+                        line.status === 'INVALID') && (
+                        <div className="text-[12px] font-medium text-[#B91C1C] mt-0.5">
+                          {CART_STATUS_LABELS[line.status]} · {CART_REMOVE_HINT}
+                        </div>
+                      )}
+                      {item.type === 'PACKAGE' && (
+                        // S4: kept in the cart, but not bookable yet.
+                        <div className="text-[12px] text-[#B45309] mt-0.5">
+                          {PACKAGE_BOOKING_UNAVAILABLE_LABEL} ·{' '}
+                          <Link
+                            to={PACKAGE_BOOKING_CONTACT_PATH}
+                            onClick={() => setDrawerOpen(false)}
+                            className="font-medium underline underline-offset-2"
+                          >
+                            {PACKAGE_BOOKING_CONTACT_LABEL}
+                          </Link>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label={`حذف ${item.name}`}
-                  onClick={() => removeItem(item.id)}
-                  className="text-[#8E717D] hover:text-[#EF4444] transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-[#F3E8EC]">
-                <div className="inline-flex items-center gap-2 border border-[#F3E8EC] bg-white rounded-[8px] px-1.5 py-1">
                   <button
                     type="button"
-                    aria-label="إنقاص الكمية"
-                    onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#5A3F4B] hover:bg-[#FFF9FA] cursor-pointer"
+                    aria-label={`حذف ${item.name}`}
+                    onClick={() => removeItem(item.id)}
+                    className="text-[#8E717D] hover:text-[#EF4444] transition-colors cursor-pointer"
                   >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-[13px] font-bold tabular-nums">{item.quantity}</span>
-                  <button
-                    type="button"
-                    aria-label="زيادة الكمية"
-                    onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#5A3F4B] hover:bg-[#FFF9FA] cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
-
-                <span className="text-[14px] font-bold text-[#2B151F] tabular-nums">
-                  {formatPrice(item.unitPrice * item.quantity)}
-                </span>
+  
+                <div className="flex items-center justify-between pt-2 border-t border-[#F3E8EC]">
+                  <div className="inline-flex items-center gap-2 border border-[#F3E8EC] bg-white rounded-[8px] px-1.5 py-1">
+                    <button
+                      type="button"
+                      aria-label="إنقاص الكمية"
+                      onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                      className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#5A3F4B] hover:bg-[#FFF9FA] cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="w-6 text-center text-[13px] font-bold tabular-nums">{item.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label="زيادة الكمية"
+                      // C2: only payable lines can grow; unavailable lines can only be decreased or removed.
+                      disabled={!line.payable}
+                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                      className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#5A3F4B] hover:bg-[#FFF9FA] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+  
+                  {/* Current catalog price × quantity for payable lines; "—" for lines excluded from the total. */}
+                  <span className="text-[14px] font-bold text-[#2B151F] tabular-nums">
+                    {line.payable ? formatPrice(line.lineTotal) : PRICE_UNAVAILABLE}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </Drawer>
