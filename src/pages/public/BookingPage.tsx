@@ -15,7 +15,7 @@ import { useCities } from '@/src/hooks/useCities';
 import { usePublicServices } from '@/src/hooks/useServices';
 import { useStaff } from '@/src/hooks/useStaff';
 import { useToast } from '@/src/hooks/useToast';
-import { api } from '@/src/lib/api';
+import { api, ORDER_CREATION_AVAILABLE } from '@/src/lib/api';
 import { playSoftChime, triggerLuxuryConfetti } from '@/src/lib/celebrations';
 import { formatCurrency, formatDuration, formatTime12h } from '@/src/lib/formatters';
 import { cn } from '@/src/lib/utils';
@@ -95,6 +95,11 @@ export function BookingPage() {
   const finalTotal = Math.max(0, gross - couponDiscount);
 
   const handleConfirmBooking = async () => {
+    // S3 (D1): real-API mode has no order API yet. Stop before any mock client/order is created or success is shown.
+    if (!ORDER_CREATION_AVAILABLE) {
+      toast.error('الحجز الإلكتروني غير متاح حالياً، تواصلي معنا لإتمام الحجز');
+      return;
+    }
     if (!clientName.trim() || clientPhone.trim().length < 9) {
       toast.error('يرجى إدخال الاسم ورقم الجوال بشكل صحيح');
       return;
@@ -267,6 +272,12 @@ export function BookingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-8">
           <Card className="space-y-6">
+            {!ORDER_CREATION_AVAILABLE && (
+              <AlertBanner variant="warning" title="الحجز الإلكتروني غير متاح حالياً">
+                نعمل على تفعيل الحجز عبر الموقع قريباً. يمكنكِ تصفح الخدمات والأسعار الآن، وللحجز تواصلي معنا عبر صفحة
+                «تواصل معنا».
+              </AlertBanner>
+            )}
             {step === 1 && (
               <div className="space-y-5">
                 <h2 className="text-[20px] font-bold text-[#2B151F]">اختاري الخدمة والإضافات</h2>
@@ -503,6 +514,8 @@ export function BookingPage() {
                   variant="primary"
                   size="lg"
                   loading={submitting}
+                  disabled={!ORDER_CREATION_AVAILABLE}
+                  title={ORDER_CREATION_AVAILABLE ? undefined : 'الحجز الإلكتروني غير متاح حالياً'}
                   iconStart={<Sparkles className="w-4 h-4" />}
                   onClick={handleConfirmBooking}
                 >

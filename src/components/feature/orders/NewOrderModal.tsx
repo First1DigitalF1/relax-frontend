@@ -20,6 +20,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { AlertBanner } from '@/src/components/ui/AlertBanner';
 import { Button } from '@/src/components/ui/Button';
 import { Input, Textarea } from '@/src/components/ui/Input';
 import { Modal } from '@/src/components/ui/Modal';
@@ -37,7 +38,8 @@ import { useClients, useCreateClient } from '@/src/hooks/useClients';
 import { usePackages, useServices } from '@/src/hooks/useServices';
 import { useDrivers, useStaff } from '@/src/hooks/useStaff';
 import { useToast } from '@/src/hooks/useToast';
-import { api, type CreateOrderLineInput } from '@/src/lib/api';
+import { api, ORDER_CREATION_AVAILABLE, type CreateOrderLineInput } from '@/src/lib/api';
+import { ApiError } from '@/src/lib/http';
 import { TIME_SLOTS } from '@/src/lib/constants';
 import { formatCurrency, formatDuration, formatTime12h } from '@/src/lib/formatters';
 import { cn, createId } from '@/src/lib/utils';
@@ -68,6 +70,7 @@ interface DraftOrderItem {
   discountValue: number;
 }
 
+const ORDERS_BLOCKED_MESSAGE = 'إنشاء الطلبات غير متاح حالياً حتى تفعيل نظام الطلبات على الخادم';
 const CLIENT_TAGS: ClientTag[] = ['جديدة', 'عميلة مميزة', 'VIP', 'باقات', 'متكررة', 'تفضل الهدوء'];
 const ARABIC_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const ARABIC_MONTHS = [
@@ -740,6 +743,12 @@ export function NewOrderModal({
 
   // Nested Client Create
   const handleCreateClient = async () => {
+    // S3 amendment (D2): while order creation is blocked, the order form must not save a browser-only mock client.
+    // api.createClient itself stays unchanged (the Clients page still uses it).
+    if (!ORDER_CREATION_AVAILABLE) {
+      toast.error(ORDERS_BLOCKED_MESSAGE);
+      return;
+    }
     if (!newFirstName.trim() || !newLastName.trim() || newPhone.trim().length < 9) {
       toast.error('يرجى إدخال الاسم ورقم الجوال بشكل صحيح');
       return;
@@ -782,9 +791,14 @@ export function NewOrderModal({
     return newAddrNotes.trim() ? `${base} (${newAddrNotes.trim()})` : base || activeClient?.address || 'الرياض';
   }, [selectedAddressId, activeClient, cities, newAddrCityId, newAddrDistrict, newAddrStreet, newAddrNotes]);
 
-  const canSubmit = Boolean(clientId && validItems.length > 0 && !submitting);
+  const canSubmit = Boolean(ORDER_CREATION_AVAILABLE && clientId && validItems.length > 0 && !submitting);
 
   const handleSubmitOrder = async () => {
+    // S3 (D2): real-API mode has no order API yet. Stop before any mock write (address, order) happens.
+    if (!ORDER_CREATION_AVAILABLE) {
+      toast.error(ORDERS_BLOCKED_MESSAGE);
+      return;
+    }
     if (!clientId) {
       toast.error('يرجى اختيار العميلة أولاً');
       return;
@@ -881,8 +895,9 @@ export function NewOrderModal({
       setNotes('');
       setIsGift(false);
       onClose();
-    } catch {
-      toast.error('تعذر إنشاء الطلب، يرجى المحاولة مرة أخرى');
+    } catch (e) {
+      // ApiError carries an Arabic message (e.g. an unknown service/add-on, or ORDERS_NOT_AVAILABLE).
+      toast.error(e instanceof ApiError ? e.message : 'تعذر إنشاء الطلب، يرجى المحاولة مرة أخرى');
     } finally {
       setSubmitting(false);
     }
@@ -951,7 +966,9 @@ export function NewOrderModal({
                   {formatCurrency(grandTotal)}
                 </div>
               </div>
-              {!clientId || validItems.length === 0 ? (
+              {!ORDER_CREATION_AVAILABLE ? (
+                <div className="text-[12px] font-medium text-[#B45309]">{ORDERS_BLOCKED_MESSAGE}</div>
+              ) : !clientId || validItems.length === 0 ? (
                 <div className="text-[12px] text-[#8E717D] flex items-center gap-1.5">
                   <span className="w-4 h-4 rounded-full border border-[#E8D5DD] inline-flex items-center justify-center text-[10px] font-bold">
                     !
@@ -992,6 +1009,12 @@ export function NewOrderModal({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Main Form Column (Right in RTL) */}
           <div className="lg:col-span-8 space-y-5">
+            {!ORDER_CREATION_AVAILABLE && (
+              <AlertBanner variant="warning" title="إنشاء الطلبات غير متاح حالياً">
+                لا يوجد نظام طلبات على الخادم بعد، لذلك أُوقف إنشاء الطلبات من لوحة التحكم مؤقتاً حتى لا تُحفظ طلبات
+                وهمية في المتصفح فقط. يمكنكِ استعراض الكتالوج والأسعار دون حفظ.
+              </AlertBanner>
+            )}
             {/* Top Mode Strip */}
             <div className="px-4 py-2.5 rounded-[10px] border border-[#F3E8EC] bg-[#FEFCFD] flex flex-wrap items-center justify-between gap-3">
               <span className="text-[12px] text-[#5A3F4B]">
@@ -1013,6 +1036,8 @@ export function NewOrderModal({
                   variant="ghost"
                   size="sm"
                   iconStart={<UserPlus className="w-4 h-4" />}
+                  disabled={!ORDER_CREATION_AVAILABLE}
+                  title={ORDER_CREATION_AVAILABLE ? undefined : ORDERS_BLOCKED_MESSAGE}
                   onClick={() => setAddClientOpen(true)}
                 >
                   + أضيفي عميلة جديدة

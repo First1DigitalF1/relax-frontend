@@ -38,6 +38,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   PACKAGE_ORDER_MISMATCH: 'تغيّرت قائمة الباقات على الخادم، حدّثي الصفحة ثم رتّبيها من جديد',
   ADDON_NOT_FOUND: 'الإضافة غير موجودة في هذه الخدمة',
   ADDON_ORDER_MISMATCH: 'تغيّرت قائمة الإضافات على الخادم، أعيدي فتح الخدمة ثم رتّبيها من جديد',
+  ORDERS_NOT_AVAILABLE: 'إنشاء الحجوزات والطلبات غير متاح حالياً، وسيتوفر قريباً',
   HIGHLIGHT_ORDER_MISMATCH: 'تغيّرت القائمة على الخادم، أعيدي فتح الخدمة ثم رتّبي العناصر من جديد',
 };
 

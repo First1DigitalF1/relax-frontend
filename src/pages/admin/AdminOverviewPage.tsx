@@ -62,6 +62,9 @@ export function AdminOverviewPage() {
       setLiveHighlightId(res.order.id);
       toast.success(`وصل حجز فوري جديد ${res.order.orderNumber}`);
       setTimeout(() => setLiveHighlightId(null), 3500);
+    } catch (e) {
+      // S3 (D2): in real-API mode createOrder refuses (ORDERS_NOT_AVAILABLE); show its Arabic message.
+      toast.error(e instanceof Error ? e.message : 'تعذر إنشاء الحجز');
     } finally {
       setSimulatingLive(false);
     }

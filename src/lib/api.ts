@@ -162,6 +162,12 @@ export interface CreateOrderLineInput {
   addonNames?: string[];
 }
 
+/**
+ * S3 (D1/D2): orders can only be created in mock mode. In real-API mode there is no backend order API yet (W4), so
+ * customer checkout and admin order entry are blocked; `createOrder` refuses with ORDERS_NOT_AVAILABLE as a backstop.
+ */
+export const ORDER_CREATION_AVAILABLE = !USE_REAL_API;
+
 export interface DomainAvailabilityOption {
   domain: string;
   tld: string;
@@ -727,6 +733,19 @@ export interface PackageInput {
 export type PackagePatch = Partial<PackageInput>;
 
 /** Mock: give packages without a sortOrder (older saved states / seed) their current position, once. */
+/** S3: an order line must reference an existing mock service, package or add-on; unknown ids are refused. */
+function assertKnownOrderLine(line: CreateOrderLineInput): void {
+  if (line.itemType === 'SERVICE' && !db.services.some((s) => s.id === line.itemId)) {
+    throw new ApiError('SERVICE_NOT_FOUND', 404, { serviceId: line.itemId });
+  }
+  if (line.itemType === 'PACKAGE' && !db.packages.some((p) => p.id === line.itemId)) {
+    throw new ApiError('PACKAGE_NOT_FOUND', 404, { packageId: line.itemId });
+  }
+  if (line.itemType === 'ADDON' && !db.services.some((s) => s.addons.some((a) => a.id === line.itemId))) {
+    throw new ApiError('ADDON_NOT_FOUND', 400, { addonIds: [line.itemId] });
+  }
+}
+
 function mockPackagesInOrder(): SpaPackage[] {
   let changed = false;
   db.packages.forEach((p, i) => {
@@ -1454,6 +1473,9 @@ export const api = {
     source?: Order['source'];
     addressOverride?: string;
   }): Promise<{ order: Order; booking: Booking }> {
+    // S3 backstop (D1/D2): there is no backend order API yet (W4). In real-API mode never create a browser-only
+    // mock order that would look like a real one; refuse before touching the mock DB.
+    if (!ORDER_CREATION_AVAILABLE) throw new ApiError('ORDERS_NOT_AVAILABLE', 503);
     await sleep(320);
     const client = db.clients.find((c) => c.id === payload.clientId) ?? db.clients[0];
     const branch = db.branches.find((b) => b.id === payload.branchId) ?? db.branches[0];
@@ -1473,12 +1495,14 @@ export const api = {
 
     const lineInputs: CreateOrderLineInput[] = [];
     if (payload.items && payload.items.length > 0) {
+      payload.items.forEach(assertKnownOrderLine);
       lineInputs.push(...payload.items);
     } else if (payload.serviceId) {
-      const service = db.services.find((s) => s.id === payload.serviceId) ?? db.services[0];
-      if (!service) {
-        throw new Error('لم يتم العثور على الخدمة المختارة');
-      }
+      // Unknown ids are refused (never replaced by another service, never silently dropped).
+      const service = db.services.find((s) => s.id === payload.serviceId);
+      if (!service) throw new ApiError('SERVICE_NOT_FOUND', 404, { serviceId: payload.serviceId });
+      const unknownAddonIds = (payload.addonIds ?? []).filter((id) => !service.addons.some((a) => a.id === id));
+      if (unknownAddonIds.length > 0) throw new ApiError('ADDON_NOT_FOUND', 400, { addonIds: unknownAddonIds });
       const selectedAddons = service.addons.filter((a) => payload.addonIds?.includes(a.id));
       const addonsTotal = selectedAddons.reduce((sum, a) => sum + a.price, 0);
       const addonsDuration = selectedAddons.reduce((sum, a) => sum + a.durationMinutes, 0);
