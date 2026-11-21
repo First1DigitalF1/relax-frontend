@@ -27,6 +27,11 @@ import { RadioGroup } from '@/src/components/ui/RadioGroup';
 import { Select } from '@/src/components/ui/Select';
 import { Spinner } from '@/src/components/ui/Spinner';
 import { Switch } from '@/src/components/ui/Switch';
+import {
+  buildNewOrderCatalog,
+  selectNewOrderSources,
+  type CatalogEntry,
+} from '@/src/components/feature/orders/newOrderCatalog';
 import { useCities } from '@/src/hooks/useCities';
 import { useClients, useCreateClient } from '@/src/hooks/useClients';
 import { usePackages, useServices } from '@/src/hooks/useServices';
@@ -45,18 +50,6 @@ interface NewOrderModalProps {
   defaultDate?: string;
   defaultTime?: string;
   defaultStaffId?: string;
-}
-
-interface CatalogEntry {
-  key: string;
-  itemType: 'SERVICE' | 'PACKAGE' | 'ADDON';
-  itemId: string;
-  name: string;
-  categoryLabel: string;
-  price: number;
-  originalPrice?: number;
-  durationMinutes: number;
-  parentServiceId?: string;
 }
 
 interface DraftOrderItem {
@@ -366,54 +359,17 @@ export function NewOrderModal({
   const cities = citiesData?.cities ?? [];
   const branches = citiesData?.branches ?? [];
   const clients = clientsData?.items ?? [];
-  const services: SpaService[] = servicesData ?? [];
-  const packages: SpaPackage[] = packagesData ?? [];
+  // Only what a customer could book right now: active services and visitor-visible packages (S2). Memoized so the
+  // filtered arrays keep their identity between renders (they are effect/memo dependencies below).
+  const { services, packages } = useMemo<{ services: SpaService[]; packages: SpaPackage[] }>(
+    () => selectNewOrderSources(servicesData ?? [], packagesData ?? []),
+    [servicesData, packagesData]
+  );
   const staff = staffData ?? [];
   const drivers = driversData ?? [];
 
-  // Unified catalog of services, packages, and add-ons
-  const catalog = useMemo<CatalogEntry[]>(() => {
-    const list: CatalogEntry[] = [];
-    services.forEach((s) => {
-      list.push({
-        key: `SRV:${s.id}`,
-        itemType: 'SERVICE',
-        itemId: s.id,
-        name: s.nameAr,
-        categoryLabel: s.category,
-        price: s.price,
-        originalPrice: s.originalPrice,
-        durationMinutes: s.durationMinutes,
-      });
-    });
-    packages.forEach((p) => {
-      list.push({
-        key: `PKG:${p.id}`,
-        itemType: 'PACKAGE',
-        itemId: p.id,
-        name: p.nameAr,
-        categoryLabel: 'باقة متكاملة',
-        price: p.price,
-        originalPrice: p.originalPrice,
-        durationMinutes: p.durationMinutes,
-      });
-    });
-    services.forEach((s) => {
-      s.addons.forEach((addon) => {
-        list.push({
-          key: `ADD:${s.id}:${addon.id}`,
-          itemType: 'ADDON',
-          itemId: addon.id,
-          name: addon.nameAr,
-          categoryLabel: `إضافة · ${s.nameAr}`,
-          price: addon.price,
-          durationMinutes: addon.durationMinutes,
-          parentServiceId: s.id,
-        });
-      });
-    });
-    return list;
-  }, [services, packages]);
+  // Unified catalog of services, packages, and add-ons (add-ons only from the active services above)
+  const catalog = useMemo<CatalogEntry[]>(() => buildNewOrderCatalog(services, packages), [services, packages]);
 
   // Top & Client state
   const [branchId, setBranchId] = useState('branch-riyadh');
