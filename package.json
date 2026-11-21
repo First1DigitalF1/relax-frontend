@@ -20,7 +20,8 @@
     "test:service-pricing": "node scripts/test-service-pricing.mjs",
     "test:cart-integrity": "node scripts/test-cart-integrity.mjs",
     "test:cart-reconcile": "node scripts/test-cart-reconcile.mjs",
-    "test:booking-totals": "node scripts/test-booking-totals.mjs"
+    "test:booking-totals": "node scripts/test-booking-totals.mjs",
+    "test:home-page": "node scripts/test-home-page.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

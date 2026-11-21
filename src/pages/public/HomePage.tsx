@@ -3,24 +3,35 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Accordion } from '@/src/components/ui/Accordion';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
+import { catalogListState } from '@/src/components/feature/catalog/catalogState';
+import { CatalogGridSkeleton, CatalogLoadError } from '@/src/components/feature/catalog/CatalogStates';
 import { PackageBookingUnavailable } from '@/src/components/feature/packages/PackageBookingUnavailable';
-import { Skeleton } from '@/src/components/ui/Skeleton';
+import { EmptyState } from '@/src/components/ui/EmptyState';
 import { SEED_FAQS } from '@/src/data/cms';
 import { SEED_REVIEWS } from '@/src/data/reviews';
 import { useCities } from '@/src/hooks/useCities';
 import { usePublicPackages, usePublicServices } from '@/src/hooks/useServices';
 import { formatDuration } from '@/src/lib/formatters';
 import { formatPrice, priceDisplay } from '@/src/lib/pricing';
+import { cn } from '@/src/lib/utils';
 import { useCartStore } from '@/src/stores/cartStore';
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { data: services = [], isLoading: loadingServices } = usePublicServices();
-  const { data: packages = [] } = usePublicPackages();
+  // S7-4: every catalog block on the home page comes from the public catalog (S1/D1 filtered) with the S5 states.
+  const servicesQuery = usePublicServices();
+  const packagesQuery = usePublicPackages();
+  const services = servicesQuery.data ?? [];
+  const packages = packagesQuery.data ?? [];
+  const servicesView = catalogListState(servicesQuery);
+  const packagesView = catalogListState(packagesQuery);
   const { data: citiesData } = useCities();
   const addService = useCartStore((s) => s.addService);
 
   const featuredServices = services.slice(0, 6);
+  // Hero: the first popular service in display order, shown only from a confirmed list (not while loading, and not
+  // from older cached data after a failed request), so it never links to an inactive or missing service.
+  const heroService = servicesView === 'ready' && !servicesQuery.isError ? services.find((s) => s.popular) : undefined;
   // Storefront: active cities only (also in mock mode and for an admin browsing the storefront).
   const cities = (citiesData?.cities ?? []).filter((c) => c.active);
 
@@ -30,7 +41,7 @@ export function HomePage() {
       <section className="relative overflow-hidden bg-white border-b border-[#F3E8EC]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-            <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
+            <div className={cn('flex flex-col justify-center space-y-6', heroService ? 'lg:col-span-7' : 'lg:col-span-12')}>
               <div className="text-[13px] font-medium text-[#CF3A69]">
                 سبا منزلي فاخر للسيدات · الرياض · جدة · الدمام · مكة
               </div>
@@ -61,38 +72,42 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5">
-              <div className="h-full min-h-[340px] rounded-[24px] bg-gradient-to-br from-[#2B151F] via-[#4B2335] to-[#CF3A69] p-8 text-white flex flex-col justify-between shadow-[0_24px_48px_rgba(43,21,31,0.16)]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[13px] text-[#F4D4DE] font-medium">الجلسة الأكثر طلباً</span>
-                  <span className="inline-flex items-center gap-1 text-[13px] font-bold tabular-nums">
-                    <Star className="w-4 h-4 fill-[#F4D4DE] text-[#F4D4DE]" />
-                    4.96
-                  </span>
-                </div>
-
-                <div className="my-8 space-y-3">
-                  <h2 className="text-[26px] font-bold leading-snug">الحمام المغربي الملكي الفاخر</h2>
-                  <p className="text-[14px] text-[#F4D4DE]/90 leading-relaxed">
-                    90 دقيقة من البخار المنزلي المعقم، الصابون البلدي، والنيلة المغربية لبشرة حريرية.
-                  </p>
-                </div>
-
-                <div className="pt-5 border-t border-white/15 flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[12px] text-[#F4D4DE]">تبدأ من</div>
-                    <div className="text-[24px] font-bold tabular-nums">349 ر.س</div>
+            {heroService && (
+              <div className="lg:col-span-5" data-testid="home-hero-service">
+                <div className="h-full min-h-[340px] rounded-[24px] bg-gradient-to-br from-[#2B151F] via-[#4B2335] to-[#CF3A69] p-8 text-white flex flex-col justify-between shadow-[0_24px_48px_rgba(43,21,31,0.16)]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-[#F4D4DE] font-medium">الجلسة الأكثر طلباً</span>
+                    {heroService.rating > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[13px] font-bold tabular-nums">
+                        <Star className="w-4 h-4 fill-[#F4D4DE] text-[#F4D4DE]" />
+                        {heroService.rating}
+                      </span>
+                    )}
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onClick={() => navigate('/services/moroccan-royal-bath')}
-                  >
-                    عرض التفاصيل
-                  </Button>
+
+                  <div className="my-8 space-y-3">
+                    <h2 className="text-[26px] font-bold leading-snug">{heroService.nameAr}</h2>
+                    <p className="text-[14px] text-[#F4D4DE]/90 leading-relaxed">
+                      {formatDuration(heroService.durationMinutes)} · {heroService.shortDescription}
+                    </p>
+                  </div>
+
+                  <div className="pt-5 border-t border-white/15 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[12px] text-[#F4D4DE]">تبدأ من</div>
+                      <div className="text-[24px] font-bold tabular-nums">{formatPrice(heroService.price)}</div>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      onClick={() => navigate(`/services/${heroService.slug}`)}
+                    >
+                      عرض التفاصيل
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* 4-column Trust & Cities Strip */}
@@ -148,17 +163,22 @@ export function HomePage() {
             <p className="text-[14px] text-[#5A3F4B] mt-1">اختاري الجلسة التي تناسب احتياجك اليوم من المساج والحمام المغربي والعناية بالبشرة</p>
           </div>
           <Link to="/services" className="text-[14px] font-bold text-[#CF3A69] hover:underline inline-flex items-center gap-1">
-            <span>عرض جميع الخدمات (8)</span>
+            <span>{servicesView === 'ready' ? `عرض جميع الخدمات (${services.length})` : 'عرض جميع الخدمات'}</span>
             <ArrowLeft className="w-4 h-4" />
           </Link>
         </div>
 
-        {loadingServices ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <Skeleton key={idx} className="h-64 w-full" rounded="lg" />
-            ))}
-          </div>
+        {servicesView === 'loading' ? (
+          <CatalogGridSkeleton />
+        ) : servicesView === 'error' ? (
+          <CatalogLoadError kind="services" onRetry={() => void servicesQuery.refetch()} />
+        ) : services.length === 0 ? (
+          <EmptyState
+            title="لا توجد خدمات متاحة حالياً"
+            description="نعمل على تجهيز خدماتنا، يمكنكِ التواصل معنا للاستفسار."
+            actionLabel="تواصلي معنا"
+            onAction={() => navigate('/contact')}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {featuredServices.map((srv) => (
@@ -212,39 +232,52 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {packages.map((pkg) => (
-              <Card key={pkg.id} variant="feature" className="flex flex-col justify-between gap-5">
-                <div className="space-y-3">
-                  <div className="text-[12px] font-medium text-[#CF3A69]">
-                    {pkg.badgeText} · {formatDuration(pkg.durationMinutes)}
+          {packagesView === 'loading' ? (
+            <CatalogGridSkeleton count={3} columns="md:grid-cols-3" />
+          ) : packagesView === 'error' ? (
+            <CatalogLoadError kind="packages" onRetry={() => void packagesQuery.refetch()} />
+          ) : packages.length === 0 ? (
+            <EmptyState
+              title="لا توجد باقات متاحة حالياً"
+              description="يمكنكِ استعراض خدماتنا الفردية وحجزها، وسنضيف باقات جديدة قريباً."
+              actionLabel="تصفحي الخدمات"
+              onAction={() => navigate('/services')}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {packages.map((pkg) => (
+                <Card key={pkg.id} variant="feature" className="flex flex-col justify-between gap-5">
+                  <div className="space-y-3">
+                    <div className="text-[12px] font-medium text-[#CF3A69]">
+                      {pkg.badgeText} · {formatDuration(pkg.durationMinutes)}
+                    </div>
+                    <h3 className="text-[20px] font-bold text-[#2B151F]">{pkg.nameAr}</h3>
+                    <p className="text-[13px] text-[#5A3F4B] leading-relaxed">{pkg.description}</p>
+                    <ul className="space-y-1.5 pt-2">
+                      {pkg.serviceNames.map((name) => (
+                        <li key={name} className="flex items-center gap-2 text-[13px] text-[#2B151F]">
+                          <Check className="w-4 h-4 text-[#10B981] shrink-0" />
+                          <span>{name}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <h3 className="text-[20px] font-bold text-[#2B151F]">{pkg.nameAr}</h3>
-                  <p className="text-[13px] text-[#5A3F4B] leading-relaxed">{pkg.description}</p>
-                  <ul className="space-y-1.5 pt-2">
-                    {pkg.serviceNames.map((name) => (
-                      <li key={name} className="flex items-center gap-2 text-[13px] text-[#2B151F]">
-                        <Check className="w-4 h-4 text-[#10B981] shrink-0" />
-                        <span>{name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[20px] font-bold text-[#2B151F] tabular-nums">{formatPrice(pkg.price)}</div>
-                    {priceDisplay(pkg.price, pkg.originalPrice).discountAmount > 0 && (
-                      <div className="text-[12px] text-[#10B981] font-medium tabular-nums">
-                        وفّري {formatPrice(priceDisplay(pkg.price, pkg.originalPrice).discountAmount)}
-                      </div>
-                    )}
+  
+                  <div className="pt-4 border-t border-[#F3E8EC] flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[20px] font-bold text-[#2B151F] tabular-nums">{formatPrice(pkg.price)}</div>
+                      {priceDisplay(pkg.price, pkg.originalPrice).discountAmount > 0 && (
+                        <div className="text-[12px] text-[#10B981] font-medium tabular-nums">
+                          وفّري {formatPrice(priceDisplay(pkg.price, pkg.originalPrice).discountAmount)}
+                        </div>
+                      )}
+                    </div>
+                    <PackageBookingUnavailable />
                   </div>
-                  <PackageBookingUnavailable />
-                </div>
-              </Card>
-            ))}
-          </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
