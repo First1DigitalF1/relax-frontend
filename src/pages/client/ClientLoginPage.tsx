@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { Phone, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { RealCustomerLogin } from '@/src/components/feature/client/RealCustomerAuth';
+import { USE_REAL_API } from '@/src/lib/http';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Input } from '@/src/components/ui/Input';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useToast } from '@/src/hooks/useToast';
 
+/** P8: real-API mode uses the real customer APIs; mock mode keeps the existing page unchanged. */
 export function ClientLoginPage() {
+  return USE_REAL_API ? <RealCustomerLogin /> : <MockClientLoginPage />;
+}
+
+function MockClientLoginPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { loginClientByPhone, quickSignInAs } = useAuth();

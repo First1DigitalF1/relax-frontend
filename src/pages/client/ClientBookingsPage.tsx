@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Calendar, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { RealCustomerPortal } from '@/src/components/feature/client/RealCustomerPortal';
+import { USE_REAL_API } from '@/src/lib/http';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -13,7 +15,12 @@ import { useToast } from '@/src/hooks/useToast';
 import { BOOKING_STATUS_META } from '@/src/lib/constants';
 import { formatCurrency, formatTime12h } from '@/src/lib/formatters';
 
+/** P8: real-API mode uses the real customer APIs; mock mode keeps the existing page unchanged. */
 export function ClientBookingsPage() {
+  return USE_REAL_API ? <RealCustomerPortal section="bookings" /> : <MockClientBookingsPage />;
+}
+
+function MockClientBookingsPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAuth();

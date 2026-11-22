@@ -14,9 +14,16 @@ import { useToast } from '@/src/hooks/useToast';
 import { playSoftChime, triggerSmallRoseConfetti } from '@/src/lib/celebrations';
 import { BOOKING_STATUS_META } from '@/src/lib/constants';
 import { formatCurrency, formatTime12h } from '@/src/lib/formatters';
+import { RealStaffHome } from '@/src/components/feature/staff/RealStaffHome';
+import { USE_REAL_API } from '@/src/lib/http';
 import type { BookingStatus } from '@/src/types/domain';
 
+/** P6: real-API mode shows the staff self-service data only (never the mock bookings). */
 export function StaffDashboardPage() {
+  return USE_REAL_API ? <RealStaffHome /> : <MockStaffDashboardPage />;
+}
+
+function MockStaffDashboardPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { user, logout } = useAuth();

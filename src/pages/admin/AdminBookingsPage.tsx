@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download, MapPin, MapPinOff, Plus, RotateCcw } from 'lucide-react';
+import { RealBookingsPanel } from '@/src/components/feature/bookings/RealBookingsPanel';
 import { OrderDetailsModal } from '@/src/components/feature/orders/OrderDetailsModal';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
@@ -14,6 +15,7 @@ import { useServices } from '@/src/hooks/useServices';
 import { useStaff } from '@/src/hooks/useStaff';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
+import { USE_REAL_API } from '@/src/lib/http';
 import { BOOKING_STATUS_META, PAYMENT_STATUS_META } from '@/src/lib/constants';
 import { formatTime12h } from '@/src/lib/formatters';
 import { exportToCsv } from '@/src/lib/utils';
@@ -31,7 +33,20 @@ const STATUS_VALUES: BookingStatus[] = [
   'CANCELLED',
 ];
 
+/** P6: real-API mode shows real bookings and manual payments; mock mode keeps the existing screen unchanged. */
 export function AdminBookingsPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">الحجوزات والمدفوعات</h1>
+        <RealBookingsPanel />
+      </div>
+    );
+  }
+  return <MockAdminBookingsPage />;
+}
+
+function MockAdminBookingsPage() {
   const toast = useToast();
   const setNewOrderModalOpen = useUiStore((s) => s.setNewOrderModalOpen);
 

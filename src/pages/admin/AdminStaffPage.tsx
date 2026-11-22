@@ -36,6 +36,8 @@ import {
 import { useToast } from '@/src/hooks/useToast';
 import { formatCurrency, formatNumber, formatTime12h } from '@/src/lib/formatters';
 import type { StaffMember } from '@/src/types/domain';
+import { RealStaffPanel } from '@/src/components/feature/staff/RealStaffPanel';
+import { USE_REAL_API } from '@/src/lib/http';
 
 type DiagnosticFilter = 'ALL' | 'NO_SERVICES' | 'NO_BRANCH' | 'PENDING_APP';
 
@@ -75,7 +77,20 @@ const INITIAL_FORM: CreateStaffFormState = {
   active: true,
 };
 
+/** P6: real-API mode manages staff through the W2 staff APIs; mock mode keeps the existing screen unchanged. */
 export function AdminStaffPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">مزودات الخدمة</h1>
+        <RealStaffPanel />
+      </div>
+    );
+  }
+  return <MockAdminStaffPage />;
+}
+
+function MockAdminStaffPage() {
   const toast = useToast();
   const { data: staff = [], isLoading } = useStaff();
   const { data: citiesData } = useCities();

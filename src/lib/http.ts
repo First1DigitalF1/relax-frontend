@@ -41,6 +41,36 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   ADDON_ORDER_MISMATCH: 'تغيّرت قائمة الإضافات على الخادم، أعيدي فتح الخدمة ثم رتّبيها من جديد',
   ORDERS_NOT_AVAILABLE: 'إنشاء الحجوزات والطلبات غير متاح حالياً، وسيتوفر قريباً',
   HIGHLIGHT_ORDER_MISMATCH: 'تغيّرت القائمة على الخادم، أعيدي فتح الخدمة ثم رتّبي العناصر من جديد',
+  // P6: staff, bookings and payments
+  PASSWORD_CHANGE_REQUIRED: 'يجب تغيير كلمة المرور المؤقتة أولاً',
+  AUTH_CURRENT_PASSWORD_INVALID: 'كلمة المرور الحالية غير صحيحة',
+  AUTH_PASSWORD_REUSED: 'اختاري كلمة مرور مختلفة عن الحالية',
+  EMAIL_TAKEN: 'هذا البريد الإلكتروني مستخدم لحساب آخر',
+  STAFF_NOT_FOUND: 'الأخصائية غير موجودة',
+  STAFF_INACTIVE: 'ملف الأخصائية موقوف، فعّليه أولاً',
+  STAFF_PROFILE_NOT_FOUND: 'لا يوجد ملف أخصائية مرتبط بهذا الحساب',
+  STAFF_ACCOUNT_ALREADY_LINKED: 'لهذه الأخصائية حساب مرتبط بالفعل',
+  STAFF_ACCOUNT_NOT_LINKED: 'لا يوجد حساب مرتبط بهذه الأخصائية',
+  BRANCH_INACTIVE: 'الفرع موقوف',
+  SCHEDULE_SHIFT_OVERLAP: 'توجد ورديات متداخلة في نفس اليوم',
+  SCHEDULE_INVALID_TIME_RANGE: 'وقت البداية يجب أن يسبق وقت النهاية',
+  SCHEDULE_EXCEPTION_DATE_TAKEN: 'يوجد استثناء آخر لهذا التاريخ',
+  TIME_OFF_OVERLAP: 'تتداخل هذه الفترة مع إجازة أو وقت محجوز آخر',
+  ALREADY_CANCELLED: 'تم الإلغاء مسبقاً',
+  INVALID_DATE_RANGE: 'نطاق التاريخ غير صحيح',
+  BOOKING_NOT_FOUND: 'الحجز غير موجود',
+  BOOKING_INVALID_TRANSITION: 'لا يمكن تغيير حالة الحجز بهذا الشكل',
+  BOOKING_SLOT_UNAVAILABLE: 'هذا الموعد لم يعد متاحاً',
+  BOOKING_CANNOT_CANCEL: 'لا يمكن إلغاء هذا الحجز',
+  PAYMENT_NOT_FOUND: 'الدفعة غير موجودة',
+  PAYMENT_INVALID_TRANSITION: 'تمت مراجعة هذه الدفعة مسبقاً',
+  PAYMENT_PENDING_EXISTS: 'توجد دفعة بانتظار المراجعة لهذا الحجز',
+  PAYMENT_AMOUNT_EXCEEDS_OUTSTANDING: 'المبلغ أكبر من المتبقي على الحجز',
+  BOOKING_NOT_PAYABLE: 'لا يمكن تسجيل دفعة لهذا الحجز',
+  // P8: customer accounts and notifications
+  AUTH_EMAIL_NOT_VERIFIED: 'يرجى تأكيد بريدك الإلكتروني أولاً من الرابط المرسل إليكِ',
+  AUTH_TOKEN_INVALID: 'الرابط غير صالح أو منتهي الصلاحية',
+  NOTIFICATION_NOT_FOUND: 'الإشعار غير موجود',
 };
 
 export class ApiError extends Error {
@@ -67,11 +97,18 @@ export class ApiError extends Error {
 
 let getToken: () => string | null = () => null;
 let onUnauthenticated: () => void = () => {};
+let onPasswordChangeRequired: () => void = () => {};
 
 /** Wired by authStore (avoids a circular import). */
-export function configureHttpAuth(options: { getToken: () => string | null; onUnauthenticated: () => void }): void {
+export function configureHttpAuth(options: {
+  getToken: () => string | null;
+  onUnauthenticated: () => void;
+  /** P6: a 403 PASSWORD_CHANGE_REQUIRED (temporary password) sends the user to the password-change screen. */
+  onPasswordChangeRequired?: () => void;
+}): void {
   getToken = options.getToken;
   onUnauthenticated = options.onUnauthenticated;
+  onPasswordChangeRequired = options.onPasswordChangeRequired ?? (() => {});
 }
 
 export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
@@ -96,6 +133,7 @@ export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE
     const error = (payload as { error?: { code?: string; details?: unknown } } | null)?.error;
     const code = error?.code ?? 'INTERNAL_ERROR';
     if (res.status === 401 && token) onUnauthenticated();
+    if (res.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChangeRequired();
     throw new ApiError(code, res.status, error?.details);
   }
   return payload as T;

@@ -45,6 +45,8 @@ export interface UserAccount {
   commissionRate?: number;
   loyaltyPoints?: number;
   password?: string;
+  /** P6 (real API): a staff account with a temporary password must change it before using other screens. */
+  mustChangePassword?: boolean;
 }
 
 export interface City {

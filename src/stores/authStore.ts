@@ -6,7 +6,7 @@ import type { UserAccount, UserRole } from '@/src/types/domain';
 
 interface LoginResponse {
   accessToken: string;
-  user: { id: string; name: string; email: string | null; phone: string | null; role: UserRole };
+  user: { id: string; name: string; email: string | null; phone: string | null; role: UserRole; mustChangePassword?: boolean };
 }
 
 interface AuthState {
@@ -16,6 +16,10 @@ interface AuthState {
   /** Real backend login (admin). Used by AdminLoginPage when USE_REAL_API is on. */
   loginWithEmailRemote: (email: string, password: string, expectedRole?: UserRole) => Promise<{ ok: boolean; error?: string }>;
   loginWithEmail: (email: string, password: string, expectedRole?: UserRole) => { ok: boolean; error?: string };
+  /** P6: store a session returned by the API (e.g. the fresh token after a password change). */
+  applySession: (res: LoginResponse) => void;
+  /** P6: mark the current account as needing a password change (after a 403 PASSWORD_CHANGE_REQUIRED). */
+  requirePasswordChange: () => void;
   loginClientByPhone: (phone: string) => { ok: boolean; user?: UserAccount; error?: string };
   quickSignInAs: (role: UserRole, emailOrPhone?: string) => void;
   logout: () => void;
@@ -35,18 +39,28 @@ export const useAuthStore = create<AuthState>()(
           if (expectedRole && res.user.role !== expectedRole) {
             return { ok: false, error: new ApiError('FORBIDDEN', 403).message };
           }
-          const user: UserAccount = {
-            id: res.user.id,
-            name: res.user.name,
-            email: res.user.email ?? '',
-            phone: res.user.phone ?? '',
-            role: res.user.role,
-          };
-          set({ user, accessToken: res.accessToken });
+          get().applySession(res);
           return { ok: true };
         } catch (err) {
           return { ok: false, error: err instanceof Error ? err.message : undefined };
         }
+      },
+
+      applySession(res) {
+        const user: UserAccount = {
+          id: res.user.id,
+          name: res.user.name,
+          email: res.user.email ?? '',
+          phone: res.user.phone ?? '',
+          role: res.user.role,
+          mustChangePassword: res.user.mustChangePassword === true,
+        };
+        set({ user, accessToken: res.accessToken });
+      },
+
+      requirePasswordChange() {
+        const current = get().user;
+        if (current && !current.mustChangePassword) set({ user: { ...current, mustChangePassword: true } });
       },
 
       loginWithEmail(email, password, expectedRole) {
@@ -65,6 +79,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       loginClientByPhone(phone) {
+        // P8: real customers sign in with email + password (loginWithEmailRemote); the mock phone login is mock-only.
+        if (USE_REAL_API) return { ok: false, error: 'سجّلي الدخول بالبريد الإلكتروني وكلمة المرور' };
         const digits = phone.replace(/\D/g, '');
         const normalized = digits.startsWith('966') ? `0${digits.slice(3)}` : digits.startsWith('5') ? `0${digits}` : digits;
         const found = SEED_USERS.find((u) => u.role === 'CLIENT' && u.phone === normalized);
@@ -86,8 +102,8 @@ export const useAuthStore = create<AuthState>()(
       },
 
       quickSignInAs(role, emailOrPhone) {
-        // Demo shortcut must not bypass real authentication for admin.
-        if (USE_REAL_API && role === 'ADMIN') return;
+        // Demo shortcuts never bypass real authentication (P6 admin/staff, P8 customers).
+        if (USE_REAL_API) return;
         const match =
           SEED_USERS.find(
             (u) => u.role === role && (!emailOrPhone || u.email === emailOrPhone || u.phone === emailOrPhone)
@@ -109,10 +125,10 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'lets_relax_auth_v1',
-      // With the real API, drop a persisted mock admin session that has no token.
+      // With the real API, drop any persisted mock session (admin, staff or customer) that has no token.
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<AuthState>) };
-        if (USE_REAL_API && merged.user?.role === 'ADMIN' && !merged.accessToken) {
+        if (USE_REAL_API && merged.user && !merged.accessToken) {
           merged.user = null;
         }
         return merged;
@@ -124,4 +140,5 @@ export const useAuthStore = create<AuthState>()(
 configureHttpAuth({
   getToken: () => useAuthStore.getState().accessToken,
   onUnauthenticated: () => useAuthStore.getState().logout(),
+  onPasswordChangeRequired: () => useAuthStore.getState().requirePasswordChange(),
 });

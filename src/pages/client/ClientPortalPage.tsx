@@ -1,5 +1,8 @@
 import { Award, Calendar, LogOut, MapPin, Plus, Sparkles } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { RealCustomerPortal } from '@/src/components/feature/client/RealCustomerPortal';
+import { USE_REAL_API } from '@/src/lib/http';
+import { CustomerNotificationsCard } from '@/src/components/feature/client/CustomerNotificationsCard';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -9,7 +12,12 @@ import { useBookings } from '@/src/hooks/useBookings';
 import { BOOKING_STATUS_META } from '@/src/lib/constants';
 import { formatCurrency, formatNumber, formatTime12h } from '@/src/lib/formatters';
 
+/** P8: real-API mode uses the real customer APIs; mock mode keeps the existing page unchanged. */
 export function ClientPortalPage() {
+  return USE_REAL_API ? <RealCustomerPortal /> : <MockClientPortalPage />;
+}
+
+function MockClientPortalPage() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { data: bookingsData } = useBookings({ pageSize: 20 });
@@ -50,6 +58,8 @@ export function ClientPortalPage() {
           </Button>
         </div>
       </div>
+
+      <CustomerNotificationsCard />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Next Upcoming Booking */}

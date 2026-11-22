@@ -32,6 +32,8 @@ import { api, ORDER_CREATION_AVAILABLE } from '@/src/lib/api';
 import { playSoftChime, triggerLuxuryConfetti } from '@/src/lib/celebrations';
 import { formatDuration, formatTime12h } from '@/src/lib/formatters';
 import { bookingTotals } from '@/src/lib/orderTotals';
+import { RealBookingFlow } from '@/src/components/feature/booking/RealBookingFlow';
+import { USE_REAL_API } from '@/src/lib/http';
 import { formatPrice } from '@/src/lib/pricing';
 import { cn } from '@/src/lib/utils';
 import { useCartStore } from '@/src/stores/cartStore';
@@ -63,7 +65,12 @@ function unavailableStartLabel(status: CartLineStatus | undefined): string {
   return CART_STATUS_LABELS.SERVICE_UNAVAILABLE;
 }
 
+/** P8: real-API mode books through availability + POST /bookings; mock mode keeps the existing page unchanged. */
 export function BookingPage() {
+  return USE_REAL_API ? <RealBookingFlow /> : <MockBookingPage />;
+}
+
+function MockBookingPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { data: services = [] } = usePublicServices();

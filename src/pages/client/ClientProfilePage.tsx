@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { RealCustomerPortal } from '@/src/components/feature/client/RealCustomerPortal';
+import { USE_REAL_API } from '@/src/lib/http';
 import { MapPin, Save } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -6,7 +8,12 @@ import { Input } from '@/src/components/ui/Input';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useToast } from '@/src/hooks/useToast';
 
+/** P8: real-API mode uses the real customer APIs; mock mode keeps the existing page unchanged. */
 export function ClientProfilePage() {
+  return USE_REAL_API ? <RealCustomerPortal section="profile" /> : <MockClientProfilePage />;
+}
+
+function MockClientProfilePage() {
   const toast = useToast();
   const { user, updateProfile } = useAuth();
 

@@ -22,7 +22,8 @@ import { useCities, useSaveBranch, useSaveCity, useToggleBranchActive } from '@/
 import { useToast } from '@/src/hooks/useToast';
 import type { BranchInput, CityInput } from '@/src/lib/api';
 import { formatCurrency } from '@/src/lib/formatters';
-import { ApiError } from '@/src/lib/http';
+import { ApiError, USE_REAL_API } from '@/src/lib/http';
+import { BranchHoursModal } from '@/src/components/feature/cities/BranchHoursModal';
 import type { Branch, City } from '@/src/types/domain';
 
 type FieldErrors = Record<string, string>;
@@ -57,6 +58,7 @@ const MONEY = /^\d+(\.\d{1,2})?$/;
 export function AdminCitiesPage() {
   const toast = useToast();
   const [tab, setTab] = useState('branches');
+  const [hoursBranch, setHoursBranch] = useState<Branch | null>(null);
   const { data, isLoading } = useCities();
   const toggleBranch = useToggleBranchActive();
   const [cityModal, setCityModal] = useState<{ open: boolean; city?: City }>({ open: false });
@@ -138,6 +140,11 @@ export function AdminCitiesPage() {
                   >
                     تعديل
                   </Button>
+                  {USE_REAL_API && (
+                    <Button variant="ghost" size="sm" onClick={() => setHoursBranch(branch)}>
+                      ساعات العمل
+                    </Button>
+                  )}
                   <Switch
                     checked={branch.active}
                     onChange={() => void handleToggleBranch(branch.id)}
@@ -236,6 +243,9 @@ export function AdminCitiesPage() {
 
       {cityModal.open && (
         <CityFormModal city={cityModal.city} onClose={() => setCityModal({ open: false })} />
+      )}
+      {hoursBranch && (
+        <BranchHoursModal branchId={hoursBranch.id} branchName={hoursBranch.nameAr} onClose={() => setHoursBranch(null)} />
       )}
       {branchModal.open && (
         <BranchFormModal

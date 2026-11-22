@@ -6,17 +6,35 @@ import { Card } from '@/src/components/ui/Card';
 import { Input } from '@/src/components/ui/Input';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useToast } from '@/src/hooks/useToast';
+import { USE_REAL_API } from '@/src/lib/http';
+import { useAuthStore } from '@/src/stores/authStore';
 
 export function StaffLoginPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { loginWithEmail, quickSignInAs } = useAuth();
+  const loginWithEmailRemote = useAuthStore((s) => s.loginWithEmailRemote);
 
-  const [email, setEmail] = useState('mariam.saleh@relax.sa');
-  const [password, setPassword] = useState('Staff123!');
+  // P6: the real API starts empty (no demo credentials); mock mode keeps the demo account prefilled.
+  const [email, setEmail] = useState(USE_REAL_API ? '' : 'mariam.saleh@relax.sa');
+  const [password, setPassword] = useState(USE_REAL_API ? '' : 'Staff123!');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (USE_REAL_API) {
+      setSubmitting(true);
+      const res = await loginWithEmailRemote(email, password, 'STAFF');
+      setSubmitting(false);
+      if (!res.ok) {
+        setError(res.error ?? 'بيانات الدخول غير صحيحة');
+        return;
+      }
+      setError('');
+      const mustChange = useAuthStore.getState().user?.mustChangePassword === true;
+      navigate(mustChange ? '/staff/change-password' : '/staff');
+      return;
+    }
     const res = loginWithEmail(email, password, 'STAFF');
     if (!res.ok) {
       setError(res.error ?? 'بيانات الدخول غير صحيحة');
@@ -52,11 +70,12 @@ export function StaffLoginPage() {
             error={error}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <Button variant="primary" size="lg" fullWidth onClick={handleSubmit}>
+          <Button variant="primary" size="lg" fullWidth loading={submitting} onClick={() => void handleSubmit()}>
             تسجيل الدخول
           </Button>
         </div>
 
+        {!USE_REAL_API && (
         <div className="pt-4 border-t border-[#F3E8EC] space-y-2">
           <div className="text-[12px] text-[#8E717D] text-center">دخول سريع للأخصائيات</div>
           <div className="grid grid-cols-3 gap-2">
@@ -79,6 +98,7 @@ export function StaffLoginPage() {
             ))}
           </div>
         </div>
+        )}
       </Card>
     </div>
   );

@@ -6,8 +6,14 @@ import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { useAuth } from '@/src/hooks/useAuth';
 import { formatCurrency } from '@/src/lib/formatters';
+import { RealStaffHome } from '@/src/components/feature/staff/RealStaffHome';
+import { USE_REAL_API } from '@/src/lib/http';
 
 export function StaffProfilePage() {
+  return USE_REAL_API ? <RealStaffHome section="profile" /> : <MockStaffProfilePage />;
+}
+
+function MockStaffProfilePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
