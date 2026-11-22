@@ -126,6 +126,7 @@ function BookingsTab() {
               <span className="font-bold text-[#2B151F] tabular-nums" dir="ltr">{b.date} · {b.startTime}–{b.endTime}</span>
               <span className="text-[#2B151F]">{b.serviceNameAr}</span>
               <span className="text-[13px] text-[#8E717D]">{names.branch(b.branchId)} · {names.staff(b.staffId)}</span>
+              <span className="text-[13px] text-[#5A3F4B]">{b.customer?.name || `#${shortId(b.customerId)}`}</span>
               <span className="ms-auto flex items-center gap-2">
                 <Badge variant={BOOKING_STATUS_AR[b.status].variant}>{BOOKING_STATUS_AR[b.status].label}</Badge>
                 <Badge variant={BOOKING_PAYMENT_STATUS_AR[b.paymentStatus].variant}>{BOOKING_PAYMENT_STATUS_AR[b.paymentStatus].label}</Badge>
@@ -172,7 +173,7 @@ function BookingDrawer({ booking, names, onClose }: { booking: RealBooking | nul
           <Info label="الموعد" value={`${booking.date} · ${booking.startTime}–${booking.endTime}`} ltr />
           <Info label="المدة" value={`${booking.durationMinutes} دقيقة`} />
           <Info label="الأخصائية" value={names.staff(booking.staffId)} />
-          <Info label="العميلة" value={`#${shortId(booking.customerId)}`} />
+          <CustomerInfo booking={booking} />
           {booking.customerNotes && <Info label="ملاحظات العميلة" value={booking.customerNotes} wide />}
           {booking.cancelledAt && (
             <Info
@@ -304,6 +305,7 @@ function PaymentRow({ payment, showBooking = false }: { payment: RealPayment; sh
       <span className="font-bold tabular-nums">{formatPrice(payment.amount)}</span>
       <span>{PAYMENT_METHOD_AR[payment.method]}</span>
       {payment.reference && <span className="text-[#5A3F4B]" dir="ltr">{payment.reference}</span>}
+      {showBooking && <span className="text-[#5A3F4B]">{payment.customer?.name || `#${shortId(payment.customerId)}`}</span>}
       {showBooking && <span className="text-[#8E717D]">حجز #{shortId(payment.bookingId)} · مدفوع {formatPrice(payment.bookingPaidAmount)} من {formatPrice(payment.bookingTotal)}</span>}
       <span className="text-[#8E717D]">{fmtDateTime(payment.submittedAt)}</span>
       <Badge variant={PAYMENT_STATUS_AR[payment.status].variant}>{PAYMENT_STATUS_AR[payment.status].label}</Badge>
@@ -336,6 +338,23 @@ function PaymentRow({ payment, showBooking = false }: { payment: RealPayment; sh
         />
       </Modal>
     </Card>
+  );
+}
+
+/** Admin-only customer identity: name, email and phone (contact links), or the short id if the account is gone. */
+export function CustomerInfo({ booking }: { booking: RealBooking }) {
+  const c = booking.customer;
+  return (
+    <div className="col-span-2">
+      <dt className="text-[#8E717D]">العميلة</dt>
+      <dd className="font-bold text-[#2B151F]">{c?.name || `#${shortId(booking.customerId)}`}</dd>
+      {c && (
+        <dd className="flex flex-wrap gap-x-3 text-[#5A3F4B]">
+          {c.email ? <a href={`mailto:${c.email}`} dir="ltr" className="underline">{c.email}</a> : <span>بدون بريد</span>}
+          {c.phone ? <a href={`tel:${c.phone}`} dir="ltr" className="underline">{c.phone}</a> : <span>بدون جوال</span>}
+        </dd>
+      )}
+    </div>
   );
 }
 

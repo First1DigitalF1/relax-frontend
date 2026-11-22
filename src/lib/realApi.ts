@@ -42,6 +42,15 @@ export interface RealBooking {
   staffId: string;
   cancelledByUserId: string | null;
   cancellationReason: string | null;
+  /** Admin responses only; null when the account no longer exists. */
+  customer?: CustomerContact | null;
+}
+
+/** Customer contact details returned by admin booking/payment endpoints only. */
+export interface CustomerContact {
+  name: string;
+  email: string | null;
+  phone: string | null;
 }
 
 export interface RealBookingFilters {
@@ -91,6 +100,8 @@ export interface RealPayment {
   reviewedByUserId: string | null;
   bookingTotal: number;
   bookingPaidAmount: number;
+  /** Admin responses only; null when the account no longer exists. */
+  customer?: CustomerContact | null;
 }
 
 export const paymentsApi = {
@@ -288,7 +299,7 @@ export const availabilityApi = {
 };
 
 /** Customer view of a booking (no staff/customer ids, no internal breakdown). */
-export type CustomerBooking = Omit<RealBooking, 'customerId' | 'staffId' | 'cancelledByUserId' | 'cancellationReason'>;
+export type CustomerBooking = Omit<RealBooking, 'customerId' | 'staffId' | 'cancelledByUserId' | 'cancellationReason' | 'customer'>;
 
 export const customerBookingsApi = {
   create: (body: { serviceId: string; branchId: string; date: string; startTime: string; addonIds?: string[]; notes?: string }) =>
@@ -301,7 +312,7 @@ export const customerBookingsApi = {
 
 // ───────────── Customer manual payments (P5) ─────────────
 
-export type CustomerPayment = Omit<RealPayment, 'customerId' | 'reviewedByUserId' | 'bookingTotal' | 'bookingPaidAmount'>;
+export type CustomerPayment = Omit<RealPayment, 'customerId' | 'reviewedByUserId' | 'bookingTotal' | 'bookingPaidAmount' | 'customer'>;
 
 export const customerPaymentsApi = {
   list: (bookingId: string) => http<CustomerPayment[]>('GET', `/me/bookings/${id(bookingId)}/payments`),

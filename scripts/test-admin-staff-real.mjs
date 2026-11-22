@@ -167,6 +167,21 @@ try {
     assert.ok(!html.includes('#2806') && !html.includes('مريم صالح'), 'mock bookings never shown in real mode');
   });
 
+  await t('admin bookings (real): customer identity (name in the list; name, email, phone in details) with fallbacks', async () => {
+    const { CustomerInfo } = await mod('/src/components/feature/bookings/RealBookingsPanel.tsx');
+    const customer = { name: 'نورة الحقيقية', email: 'noura@example.test', phone: '+966500000009' };
+    const list = render(AdminBookingsPage, { '["real-bookings",{}]': [{ ...booking, customer }], '["real-staff"]': [staff], '["cities-branches"]': cities });
+    assert.ok(list.includes('نورة الحقيقية'), 'customer name in the list');
+    const details = render(CustomerInfo, {}, { booking: { ...booking, customer } });
+    assert.ok(details.includes('نورة الحقيقية') && details.includes('mailto:noura@example.test') && details.includes('tel:+966500000009'));
+    assert.ok(!details.includes('#ZZ9999'), 'no truncated id when the name is known');
+    const noPhone = render(CustomerInfo, {}, { booking: { ...booking, customer: { ...customer, phone: null } } });
+    assert.ok(noPhone.includes('بدون جوال') && noPhone.includes('noura@example.test'));
+    const gone = render(CustomerInfo, {}, { booking: { ...booking, customer: null } });
+    assert.ok(gone.includes('#ZZ9999') && !gone.includes('mailto:'), 'missing account falls back to the short id');
+    assert.ok(render(CustomerInfo, {}, { booking }).includes('#ZZ9999'), 'field absent (older API) -> short id');
+  });
+
   await t('admin bookings (real): loading and empty states render without mock data', () => {
     assert.ok(render(AdminBookingsPage).includes('جارٍ تحميل الحجوزات'));
     assert.ok(render(AdminBookingsPage, { '["real-bookings",{}]': [] }).includes('لا توجد حجوزات'));
