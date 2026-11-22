@@ -216,6 +216,29 @@ export interface StaffNotification {
   createdAt: string;
 }
 
+/** Staff view of an assigned booking (customer name + phone only; no prices, payments or ids). */
+export interface StaffBooking {
+  id: string;
+  status: RealBookingStatus;
+  date: string;
+  startTime: string;
+  endTime: string;
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  serviceNameAr: string;
+  branchId: string;
+  addons: { nameAr: string; durationMinutes: number }[];
+  customerNotes: string | null;
+  customer: { name: string; phone: string | null };
+}
+
+export const staffBookingsApi = {
+  list: () => http<StaffBooking[]>('GET', '/me/staff/bookings'),
+  updateStatus: (bookingId: string, status: 'COMPLETED' | 'NO_SHOW') =>
+    http<StaffBooking>('PATCH', `/me/staff/bookings/${id(bookingId)}/status`, { status }),
+};
+
 export const meApi = {
   staff: () => http<StaffSelf>('GET', '/me/staff'),
   schedule: () => http<StaffSchedule>('GET', '/me/schedule'),

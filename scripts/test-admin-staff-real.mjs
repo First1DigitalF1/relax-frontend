@@ -193,6 +193,35 @@ try {
     assert.ok(!html.includes('#2806'));
   });
 
+  // Staff bookings card (own assigned bookings)
+  const { StaffBookingsCard } = await mod('/src/components/feature/staff/RealStaffHome.tsx');
+  await t('staff bookings (real): own list with customer name/phone; actions only for started CONFIRMED bookings; no prices', async () => {
+    const sb = (over) => ({
+      id: 'sb-1', status: 'CONFIRMED', date: '2026-12-01', startTime: '10:00', endTime: '11:00', startsAt: '2026-12-01T07:00:00.000Z',
+      endsAt: '2026-12-01T08:00:00.000Z', durationMinutes: 60, serviceNameAr: 'مساج حقيقي', branchId: 'br-1',
+      addons: [{ nameAr: 'إضافة', durationMinutes: 30 }], customerNotes: 'الدور الثاني', customer: { name: 'سارة', phone: '+966500000001' }, ...over,
+    });
+    const now = Date.parse('2026-12-01T08:00:00.000Z');
+    const started = render(StaffBookingsCard, { '["staff-bookings"]': [sb()] }, { now });
+    assert.ok(started.includes('مساج حقيقي') && started.includes('سارة') && started.includes('+966500000001') && started.includes('الدور الثاني'));
+    assert.ok(started.includes('تمت الجلسة') && started.includes('لم تحضر العميلة'));
+    assert.ok(!/ر\.س|SAR|totalPayable|customerId/.test(started), 'no prices or ids rendered');
+    const notYet = render(StaffBookingsCard, { '["staff-bookings"]': [sb()] }, { now: Date.parse('2026-12-01T06:00:00.000Z') });
+    assert.ok(!notYet.includes('تمت الجلسة'), 'not started yet: no actions');
+    for (const status of ['PENDING', 'COMPLETED', 'NO_SHOW', 'CANCELLED']) {
+      assert.ok(!render(StaffBookingsCard, { '["staff-bookings"]': [sb({ status })] }, { now }).includes('تمت الجلسة'), status);
+    }
+    assert.ok(render(StaffBookingsCard, { '["staff-bookings"]': [] }, { now }).includes('لا توجد حجوزات مسندة'));
+    useAuthStore.getState().applySession(session({ role: 'STAFF' }));
+    calls.length = 0;
+    respond = () => ({ status: 200, body: sb({ status: 'COMPLETED' }) });
+    await real.staffBookingsApi.list();
+    await real.staffBookingsApi.updateStatus('sb-1', 'COMPLETED');
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.url.replace('http://api.test/api/v1', '')}`), ['GET /me/staff/bookings', 'PATCH /me/staff/bookings/sb-1/status']);
+    assert.deepEqual(calls[1].body, { status: 'COMPLETED' });
+    useAuthStore.getState().logout();
+  });
+
   // P7: customer notifications card
   // Zustand serves its initial state during server rendering, so the session gate is checked as a pure function
   // and the list is rendered directly.
@@ -248,6 +277,14 @@ try {
     calls.length = 0;
     const html = render(AdminBookingsPage);
     assert.ok(!html.includes('المدفوعات اليدوية'));
+    assert.equal(calls.length, 0);
+  });
+
+  await t('mock mode: staff dashboard keeps the mock screen (no real bookings card, no network)', async () => {
+    const { StaffDashboardPage } = await mod('/src/pages/staff/StaffDashboardPage.tsx');
+    calls.length = 0;
+    const html = render(StaffDashboardPage);
+    assert.ok(!html.includes('لا توجد حجوزات مسندة') && !html.includes('تمت الجلسة'));
     assert.equal(calls.length, 0);
   });
 
