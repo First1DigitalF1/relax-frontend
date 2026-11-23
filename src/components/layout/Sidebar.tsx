@@ -215,6 +215,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div className="p-3 border-t border-white/10 space-y-1 shrink-0">
         <NavLink
           to="/"
+          target="_blank"
+          rel="noopener noreferrer"
           onClick={onNavigate}
           className="flex items-center gap-2.5 px-3 py-2 rounded-[9px] text-[13px] font-medium text-[#B5A0A8] hover:text-white hover:bg-white/10 transition-colors"
         >

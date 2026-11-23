@@ -91,6 +91,8 @@ export function TopBar() {
 
         <Link
           to="/"
+          target="_blank"
+          rel="noopener noreferrer"
           className="hidden sm:inline-flex h-9 px-3 rounded-[8px] border border-[#F3E8EC] text-[13px] font-medium text-[#5A3F4B] hover:border-[#E8D5DD] hover:text-[#2B151F] items-center gap-1.5 transition-colors whitespace-nowrap"
         >
           <span>المتجر</span>

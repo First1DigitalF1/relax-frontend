@@ -65,6 +65,8 @@ export function HomePage() {
                 </Button>
                 <Link
                   to="/admin"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-[14px] font-medium text-[#5A3F4B] hover:text-[#CF3A69] px-3 py-2 transition-colors"
                 >
                   دخول الإدارة
