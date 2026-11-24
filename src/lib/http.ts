@@ -56,6 +56,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   SCHEDULE_INVALID_TIME_RANGE: 'وقت البداية يجب أن يسبق وقت النهاية',
   SCHEDULE_EXCEPTION_DATE_TAKEN: 'يوجد استثناء آخر لهذا التاريخ',
   TIME_OFF_OVERLAP: 'تتداخل هذه الفترة مع إجازة أو وقت محجوز آخر',
+  STAFF_BOOKING_CONFLICT: 'لدى الأخصائية حجز قادم يتعارض مع هذا التغيير. أعيدي إسناد الحجز أو ألغيه أولاً',
   ALREADY_CANCELLED: 'تم الإلغاء مسبقاً',
   INVALID_DATE_RANGE: 'نطاق التاريخ غير صحيح',
   BOOKING_NOT_FOUND: 'الحجز غير موجود',
