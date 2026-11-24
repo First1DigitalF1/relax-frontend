@@ -153,6 +153,44 @@ try {
     assert.ok(/disabled=""[^>]*>تأكيد الحجز|تأكيد الحجز/.test(html));
   });
 
+  await t('booking (real): city step before branch; branches filtered by city; single bookable city auto-selected', async () => {
+    const services = [{ id: 'srv-1', nameAr: 'مساج ملكي', price: 300, active: true, categoryActive: true, addons: [] }];
+    const twoCities = render(BookingPage, { url: '/booking', cache: { '["services"]': services, '["cities-branches"]': {
+      cities: [{ id: 'c1', nameAr: 'الرياض', active: true }, { id: 'c2', nameAr: 'جدة', active: true }, { id: 'c3', nameAr: 'مدينة موقوفة', active: false }, { id: 'c4', nameAr: 'مدينة بلا فروع', active: true }],
+      branches: [{ id: 'br-1', nameAr: 'فرع الرياض', active: true, cityId: 'c1' }, { id: 'br-2', nameAr: 'فرع جدة', active: true, cityId: 'c2' }, { id: 'br-3', nameAr: 'فرع موقوف', active: true, cityId: 'c3' }],
+    } } });
+    assert.ok(twoCities.indexOf('المدينة') < twoCities.indexOf('الفرع'), 'city field comes before branch');
+    assert.ok(twoCities.includes('اختاري المدينة') && twoCities.includes('اختاري المدينة أولاً'), 'two cities: nothing pre-selected; branch waits for a city');
+    // Option lists (the Select renders them only when open): the pure selection logic used by the component.
+    const { bookingLocations } = await mod('/src/components/feature/booking/RealBookingFlow.tsx');
+    const data = { cities: [{ id: 'c1', active: true }, { id: 'c2', active: true }, { id: 'c3', active: false }, { id: 'c4', active: true }],
+      branches: [{ id: 'br-1', active: true, cityId: 'c1' }, { id: 'br-1b', active: false, cityId: 'c1' }, { id: 'br-2', active: true, cityId: 'c2' }, { id: 'br-3', active: true, cityId: 'c3' }] };
+    const none = bookingLocations(data, '');
+    assert.deepEqual(none.cityOptions.map((c) => c.id), ['c1', 'c2'], 'inactive city and city without active branches hidden');
+    assert.deepEqual([none.selectedCityId, none.branches.length], ['', 0]);
+    assert.deepEqual(bookingLocations(data, 'c2').branches.map((b) => b.id), ['br-2'], 'branches filtered by the chosen city');
+    assert.deepEqual(bookingLocations(data, 'c1').branches.map((b) => b.id), ['br-1'], 'inactive branch hidden');
+    assert.deepEqual(bookingLocations(data, 'c3').selectedCityId, '', 'an inactive city cannot be selected');
+    const oneCity = render(BookingPage, { url: '/booking', cache: { '["services"]': services, '["cities-branches"]': {
+      cities: [{ id: 'c1', nameAr: 'مدينة تجريبية (DEMO)', active: true }, { id: 'c3', nameAr: 'مدينة موقوفة', active: false }],
+      branches: [{ id: 'br-1', nameAr: 'فرع تجريبي (DEMO)', active: true, cityId: 'c1' }, { id: 'br-3', nameAr: 'فرع موقوف', active: true, cityId: 'c3' }],
+    } } });
+    assert.ok(oneCity.includes('مدينة تجريبية (DEMO)') && oneCity.includes('اختاري الفرع') && !oneCity.includes('اختاري المدينة أولاً'), 'single city auto-selected; branch selectable');
+  });
+
+  await t('email (real): invisible format characters stripped before submit; ASCII addresses preserved', async () => {
+    const { cleanEmail } = await mod('/src/lib/email.ts');
+    assert.equal(cleanEmail('‪mohamedsaber5168ali@gmail.com‬‏'), 'mohamedsaber5168ali@gmail.com');
+    assert.equal(cleanEmail(' ​Sara.O+Tag@Example.CO﻿ '), 'sara.o+tag@example.co');
+    assert.equal(cleanEmail('sara@example.com'), 'sara@example.com');
+    calls.length = 0;
+    respond = () => ({ status: 202, body: { accepted: true } });
+    const { useAuthStore } = await mod('/src/stores/authStore.ts');
+    respond = () => ({ status: 401, body: { error: { code: 'AUTH_INVALID_CREDENTIALS' } } });
+    await useAuthStore.getState().loginWithEmailRemote('‪ali@example.com‏', 'x', 'CLIENT');
+    assert.equal(calls.at(-1).body.email, 'ali@example.com', 'login sends the cleaned address');
+  });
+
   await t('my bookings (real): booking status and payment status shown separately; server total; empty state', () => {
     const html = render(RealCustomerBookings, { cache: { '["customer-bookings"]': [booking({ paymentStatus: 'PARTIALLY_PAID', paidAmount: 100 })] } });
     assert.ok(html.includes('مساج ملكي') && html.includes('مؤكد') && html.includes('مدفوع جزئياً') && html.includes('400.50'));

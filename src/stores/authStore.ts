@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { SEED_USERS } from '@/src/data/users';
+import { cleanEmail } from '@/src/lib/email';
 import { ApiError, configureHttpAuth, http, USE_REAL_API } from '@/src/lib/http';
 import type { UserAccount, UserRole } from '@/src/types/domain';
 
@@ -35,7 +36,7 @@ export const useAuthStore = create<AuthState>()(
 
       async loginWithEmailRemote(email, password, expectedRole) {
         try {
-          const res = await http<LoginResponse>('POST', '/auth/login', { email: email.trim(), password });
+          const res = await http<LoginResponse>('POST', '/auth/login', { email: cleanEmail(email), password });
           if (expectedRole && res.user.role !== expectedRole) {
             return { ok: false, error: new ApiError('FORBIDDEN', 403).message };
           }
@@ -64,7 +65,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       loginWithEmail(email, password, expectedRole) {
-        const normalized = email.trim().toLowerCase();
+        const normalized = cleanEmail(email);
         const found = SEED_USERS.find(
           (u) =>
             u.email.toLowerCase() === normalized &&

@@ -11,6 +11,7 @@ import { ErrorState } from '@/src/components/ui/ErrorState';
 import { Textarea } from '@/src/components/ui/Input';
 import { Select } from '@/src/components/ui/Select';
 import { useCities } from '@/src/hooks/useCities';
+import type { Branch, City } from '@/src/types/domain';
 import { usePublicServices } from '@/src/hooks/useServices';
 import { useToast } from '@/src/hooks/useToast';
 import { ApiError } from '@/src/lib/http';
@@ -30,6 +31,21 @@ export const riyadhToday = (now = new Date()) =>
  * -> POST /bookings. Catalog prices are shown for orientation only; the total (delivery fee, VAT) is the one the
  * server returns with the booking. Requires a signed-in, email-verified customer (the backend enforces it too).
  */
+type CityLike = Pick<City, 'id' | 'active'>;
+type BranchLike = Pick<Branch, 'id' | 'active' | 'cityId'>;
+
+/**
+ * Booking location choices: cities that are active and have at least one active branch; branches of the chosen city
+ * only. A single bookable city is pre-selected. The booking request still sends only branchId (city comes from it).
+ */
+export function bookingLocations<C extends CityLike, B extends BranchLike>(data: { cities: C[]; branches: B[] } | undefined, cityId: string) {
+  const activeCityIds = new Set((data?.cities ?? []).filter((c) => c.active).map((c) => c.id));
+  const bookableBranches = (data?.branches ?? []).filter((b) => b.active && activeCityIds.has(b.cityId));
+  const cityOptions = (data?.cities ?? []).filter((c) => bookableBranches.some((b) => b.cityId === c.id));
+  const selectedCityId = cityOptions.some((c) => c.id === cityId) ? cityId : cityOptions.length === 1 ? cityOptions[0]!.id : '';
+  return { cityOptions, selectedCityId, branches: bookableBranches.filter((b) => b.cityId === selectedCityId) };
+}
+
 export function RealBookingFlow() {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -45,6 +61,7 @@ export function RealBookingFlow() {
   const startLine = cartItems.find((i) => i.id === params.get('line') && i.type === 'SERVICE');
   const [serviceId, setServiceId] = useState(startLine?.itemId ?? '');
   const [addonIds, setAddonIds] = useState<string[]>(startLine?.addons.map((a) => a.id) ?? []);
+  const [cityId, setCityId] = useState('');
   const [branchId, setBranchId] = useState('');
   const [date, setDate] = useState(riyadhToday());
   const [startTime, setStartTime] = useState('');
@@ -53,10 +70,9 @@ export function RealBookingFlow() {
 
   const services = servicesQuery.data ?? [];
   const service = services.find((s) => s.id === serviceId);
-  const branches = useMemo(() => {
-    const activeCities = new Set((cities?.cities ?? []).filter((c) => c.active).map((c) => c.id));
-    return (cities?.branches ?? []).filter((b) => b.active && activeCities.has(b.cityId));
-  }, [cities]);
+  const { cityOptions, selectedCityId, branches } = useMemo(() => bookingLocations(cities, cityId), [cities, cityId]);
+  const cityName = (id: string | undefined) => (cities?.cities ?? []).find((c) => c.id === id)?.nameAr ?? '';
+  const branchById = (id: string) => (cities?.branches ?? []).find((b) => b.id === id);
   const validAddonIds = addonIds.filter((id) => service?.addons.some((a) => a.id === id));
 
   const slotsKey = { serviceId, branchId, date, addonIds: [...validAddonIds].sort() };
@@ -95,8 +111,9 @@ export function RealBookingFlow() {
           <CalendarCheck2 className="w-10 h-10 mx-auto text-[#CF3A69]" />
           <h1 className="text-[22px] font-bold text-[#2B151F]">تم استلام حجزك</h1>
           <p className="text-[14px] text-[#5A3F4B]">{booked.serviceNameAr} · <span dir="ltr">{booked.date} {booked.startTime}</span></p>
+          <p className="text-[14px] text-[#5A3F4B]">{cityName(branchById(booked.branchId)?.cityId)} · {branchById(booked.branchId)?.nameAr ?? ''}</p>
           <p className="text-[14px] text-[#2B151F]">الإجمالي: <strong>{formatPrice(booked.pricing.totalPayable)}</strong> (شامل التوصيل والضريبة)</p>
-          <p className="text-[13px] text-[#8E717D]">الحجز بانتظار التأكيد. يمكنك تسجيل الدفع النقدي أو التحويل البنكي من صفحة حجوزاتي.</p>
+          <p className="text-[13px] text-[#8E717D]">الحجز بانتظار التأكيد. يمكنك تسجيل طلب الدفع النقدي من صفحة حجوزاتي.</p>
           <div className="flex gap-2 justify-center">
             <Link to="/client/bookings"><Button variant="primary">حجوزاتي</Button></Link>
             <Link to="/"><Button variant="secondary">الرئيسية</Button></Link>
@@ -135,8 +152,12 @@ export function RealBookingFlow() {
               ))}
             </div>
           )}
-          <div className="grid gap-3 md:grid-cols-2">
-            <Select label="الفرع" value={branchId} placeholder="اختاري الفرع" onChange={(v) => { setBranchId(v); setStartTime(''); }}
+          <div className="grid gap-3 md:grid-cols-3">
+            <Select label="المدينة" value={selectedCityId} placeholder="اختاري المدينة"
+              onChange={(v) => { setCityId(v); setBranchId(''); setStartTime(''); }}
+              options={cityOptions.map((c) => ({ value: c.id, label: c.nameAr }))} />
+            <Select label="الفرع" value={branchId} placeholder={selectedCityId ? 'اختاري الفرع' : 'اختاري المدينة أولاً'}
+              onChange={(v) => { setBranchId(v); setStartTime(''); }}
               options={branches.map((b) => ({ value: b.id, label: b.nameAr }))} />
             <DatePicker label="التاريخ" value={date} min={riyadhToday()} onChange={(d) => { setDate(d); setStartTime(''); }} />
           </div>

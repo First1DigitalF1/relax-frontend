@@ -6,6 +6,7 @@ import { AlertBanner } from '@/src/components/ui/AlertBanner';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Input } from '@/src/components/ui/Input';
+import { cleanEmail } from '@/src/lib/email';
 import { ApiError } from '@/src/lib/http';
 import { customerAuthApi } from '@/src/lib/realApi';
 import { useAuthStore } from '@/src/stores/authStore';
@@ -61,7 +62,7 @@ export function RealCustomerLogin() {
   const resend = async () => {
     setBusy(true);
     try {
-      await customerAuthApi.resendVerification(email.trim().toLowerCase());
+      await customerAuthApi.resendVerification(cleanEmail(email));
       setResent(true);
     } catch (e) {
       setError(errorText(e));
@@ -104,7 +105,7 @@ export function RealCustomerRegister() {
     setBusy(true);
     setError('');
     try {
-      await customerAuthApi.register(form.name.trim(), form.email.trim().toLowerCase(), form.password);
+      await customerAuthApi.register(form.name.trim(), cleanEmail(form.email), form.password);
       setDone(true);
     } catch (e) {
       setError(errorText(e));
@@ -215,7 +216,7 @@ export function RealResetPassword() {
         <div className="space-y-4">
           <Input label="البريد الإلكتروني" variant="email" autoComplete="email" value={email} error={error || undefined} onChange={(e) => setEmail(e.target.value)} />
           <Button variant="primary" size="lg" fullWidth disabled={!isEmail(email)} loading={busy}
-            onClick={() => void run(() => customerAuthApi.requestPasswordReset(email.trim().toLowerCase()), 'requested')}>إرسال الرابط</Button>
+            onClick={() => void run(() => customerAuthApi.requestPasswordReset(cleanEmail(email)), 'requested')}>إرسال الرابط</Button>
         </div>
       </Shell>
     );
