@@ -62,6 +62,8 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   BOOKING_INVALID_TRANSITION: 'لا يمكن تغيير حالة الحجز بهذا الشكل',
   BOOKING_SLOT_UNAVAILABLE: 'هذا الموعد لم يعد متاحاً',
   BOOKING_CANNOT_CANCEL: 'لا يمكن إلغاء هذا الحجز',
+  BOOKING_CUSTOMER_OVERLAP: 'لديك حجز آخر في نفس الوقت',
+  BOOKING_LIMIT_REACHED: 'وصلتِ إلى الحد الأقصى للحجوزات القادمة (3 حجوزات). يمكنك الحجز مجدداً بعد إتمام أو إلغاء أحدها',
   PAYMENT_NOT_FOUND: 'الدفعة غير موجودة',
   PAYMENT_INVALID_TRANSITION: 'تمت مراجعة هذه الدفعة مسبقاً',
   PAYMENT_PENDING_EXISTS: 'توجد دفعة بانتظار المراجعة لهذا الحجز',

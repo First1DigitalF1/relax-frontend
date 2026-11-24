@@ -219,7 +219,8 @@ try {
 
   await t('conflict and errors map to clear Arabic messages (slot taken, payment pending, amount too high, invalid link)', () => {
     for (const [code, re] of [['BOOKING_SLOT_UNAVAILABLE', /لم يعد متاحاً/], ['PAYMENT_PENDING_EXISTS', /بانتظار المراجعة/],
-      ['PAYMENT_AMOUNT_EXCEEDS_OUTSTANDING', /أكبر من المتبقي/], ['AUTH_TOKEN_INVALID', /غير صالح/], ['BOOKING_CANNOT_CANCEL', /لا يمكن إلغاء/]]) {
+      ['PAYMENT_AMOUNT_EXCEEDS_OUTSTANDING', /أكبر من المتبقي/], ['AUTH_TOKEN_INVALID', /غير صالح/], ['BOOKING_CANNOT_CANCEL', /لا يمكن إلغاء/],
+      ['BOOKING_CUSTOMER_OVERLAP', /حجز آخر في نفس الوقت/], ['BOOKING_LIMIT_REACHED', /الحد الأقصى للحجوزات/]]) {
       assert.match(new ApiError(code, 409).message, re, code);
     }
   });
