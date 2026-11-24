@@ -32,7 +32,7 @@ export function AdminLoginPage() {
       return;
     }
     toast.success('مرحباً بكِ في لوحة إدارة ليتس ريلاكس');
-    navigate('/admin');
+    navigate(USE_REAL_API ? '/admin/bookings' : '/admin'); // real mode: open real bookings, not the mock overview
   };
 
   return (

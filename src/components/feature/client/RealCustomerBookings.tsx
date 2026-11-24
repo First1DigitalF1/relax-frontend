@@ -133,7 +133,8 @@ export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ['customer-payments', booking.id], queryFn: () => customerPaymentsApi.list(booking.id) });
   const outstanding = Math.max(0, Math.round((booking.pricing.totalPayable - booking.paidAmount) * 100) / 100);
-  const [method, setMethod] = useState<RealPaymentMethod>('BANK_TRANSFER');
+  // Beta: cash only (approved decision). Bank-transfer records still display in the history below.
+  const [method, setMethod] = useState<RealPaymentMethod>('CASH');
   const [amount, setAmount] = useState(String(outstanding));
   const [reference, setReference] = useState('');
   const submit = useMutation({
@@ -172,7 +173,7 @@ export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
         <Card padding="compact" className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
             <Select label="طريقة الدفع" value={method} onChange={(v) => setMethod(v as RealPaymentMethod)}
-              options={[{ value: 'BANK_TRANSFER', label: PAYMENT_METHOD_AR.BANK_TRANSFER }, { value: 'CASH', label: PAYMENT_METHOD_AR.CASH }]} />
+              options={[{ value: 'CASH', label: PAYMENT_METHOD_AR.CASH }]} />
             <Input label="المبلغ (ر.س)" variant="number" value={amount} hint={`المتبقي: ${formatPrice(outstanding)}`}
               error={amount && !amountValid ? 'أدخلي مبلغاً صحيحاً بحد أقصى منزلتين عشريتين' : undefined} onChange={(e) => setAmount(e.target.value)} />
           </div>

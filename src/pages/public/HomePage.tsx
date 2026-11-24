@@ -8,7 +8,6 @@ import { CatalogGridSkeleton, CatalogLoadError } from '@/src/components/feature/
 import { PackageBookingUnavailable } from '@/src/components/feature/packages/PackageBookingUnavailable';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { SEED_FAQS } from '@/src/data/cms';
-import { SEED_REVIEWS } from '@/src/data/reviews';
 import { useCities } from '@/src/hooks/useCities';
 import { usePublicPackages, usePublicServices } from '@/src/hooks/useServices';
 import { formatDuration } from '@/src/lib/formatters';
@@ -283,35 +282,10 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Reviews & FAQ */}
+      {/* FAQ (sample testimonials and rating statistics removed: no unverified reviews on the site) */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-6 space-y-5">
-            <div>
-              <h2 className="text-[24px] font-bold text-[#2B151F]">تجارب ضيفات ليتس ريلاكس</h2>
-              <p className="text-[14px] text-[#5A3F4B] mt-1">أكثر من 1,200 جلسة منزلية بتقييم 4.9 من 5</p>
-            </div>
-            <div className="space-y-4">
-              {SEED_REVIEWS.slice(0, 3).map((rev) => (
-                <Card key={rev.id} padding="compact" className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-bold text-[#2B151F]">{rev.clientName}</span>
-                    <div className="flex items-center gap-0.5">
-                      {Array.from({ length: rev.rating }).map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                      ))}
-                    </div>
-                  </div>
-                  <p className="text-[13px] text-[#5A3F4B] leading-relaxed">{rev.comment}</p>
-                  <div className="text-[11px] text-[#8E717D]">
-                    {rev.serviceName} · الأخصائية {rev.staffName}
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 space-y-5">
+          <div className="lg:col-span-12 space-y-5">
             <div>
               <h2 className="text-[24px] font-bold text-[#2B151F]">الأسئلة الشائعة</h2>
               <p className="text-[14px] text-[#5A3F4B] mt-1">إجابات سريعة حول التجهيزات، التعقيم، والحجز المنزلي</p>

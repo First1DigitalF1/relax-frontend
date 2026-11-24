@@ -162,7 +162,8 @@ try {
   await t('payments (real): form for unpaid bookings (outstanding from server amounts); pending / paid / cancelled hide it; no admin actions', async () => {
     const pay = (b, list) => render(CustomerPayments, { props: { booking: b }, cache: { [`["customer-payments","${b.id}"]`]: list } });
     const unpaid = pay(booking(), []);
-    assert.ok(unpaid.includes('إرسال الدفعة') && unpaid.includes('رقم مرجع التحويل') && unpaid.includes('400.50'));
+    assert.ok(unpaid.includes('إرسال الدفعة') && unpaid.includes('400.50') && unpaid.includes('ادفعي نقداً'));
+    assert.ok(!unpaid.includes('رقم مرجع التحويل') && !unpaid.includes('value="BANK_TRANSFER"'), 'Beta: cash only, no bank-transfer option');
     const pending = pay(booking(), [{ id: 'p1', bookingId: 'bk-1', method: 'BANK_TRANSFER', amount: 400.5, reference: 'TRX-1', status: 'PENDING', rejectionReason: null, submittedAt: '', reviewedAt: null }]);
     assert.ok(pending.includes('بانتظار المراجعة') && !pending.includes('إرسال الدفعة'));
     const rejected = pay(booking(), [{ id: 'p2', bookingId: 'bk-1', method: 'CASH', amount: 50, reference: null, status: 'REJECTED', rejectionReason: 'لم يصل', submittedAt: '', reviewedAt: '' }]);
