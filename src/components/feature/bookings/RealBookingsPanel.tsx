@@ -279,7 +279,7 @@ function PaymentsTab() {
   );
 }
 
-function PaymentRow({ payment, showBooking = false }: { payment: RealPayment; showBooking?: boolean }) {
+export function PaymentRow({ payment, showBooking = false }: { payment: RealPayment; showBooking?: boolean }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -311,8 +311,11 @@ function PaymentRow({ payment, showBooking = false }: { payment: RealPayment; sh
       <Badge variant={PAYMENT_STATUS_AR[payment.status].variant}>{PAYMENT_STATUS_AR[payment.status].label}</Badge>
       {payment.rejectionReason && <span className="text-[#991B1B]">{payment.rejectionReason}</span>}
       {payment.status === 'PENDING' && (
-        <span className="ms-auto flex gap-2">
-          <Button size="sm" variant="primary" loading={confirm.isPending} onClick={() => confirm.mutate()}>تأكيد الاستلام</Button>
+        <span className="ms-auto flex items-center gap-2">
+          {/* Batch 3a: payments of cancelled / no-show bookings cannot be confirmed (the backend refuses them too). */}
+          {payment.bookingStatus === 'CANCELLED' || payment.bookingStatus === 'NO_SHOW'
+            ? <span className="text-[#991B1B]">الحجز {BOOKING_STATUS_AR[payment.bookingStatus].label} — لا يمكن تأكيد الدفعة</span>
+            : <Button size="sm" variant="primary" loading={confirm.isPending} onClick={() => confirm.mutate()}>تأكيد الاستلام</Button>}
           <Button size="sm" variant="secondary" onClick={() => setRejectOpen(true)}>رفض</Button>
         </span>
       )}

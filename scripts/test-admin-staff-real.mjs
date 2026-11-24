@@ -182,6 +182,20 @@ try {
     assert.ok(render(CustomerInfo, {}, { booking }).includes('#ZZ9999'), 'field absent (older API) -> short id');
   });
 
+  await t('admin payments (real): confirm hidden for payments of cancelled / no-show bookings; reject still offered', async () => {
+    const { PaymentRow } = await mod('/src/components/feature/bookings/RealBookingsPanel.tsx');
+    const pay = (bookingStatus) => ({ id: 'pay-1', bookingId: 'bk_abc123', method: 'CASH', amount: 215, reference: null, status: 'PENDING', rejectionReason: null,
+      submittedAt: '2026-11-24T08:20:58.000Z', reviewedAt: null, customerId: 'cust_zz9999', reviewedByUserId: null, bookingTotal: 215, bookingPaidAmount: 0, bookingStatus });
+    for (const s of ['PENDING', 'CONFIRMED', 'COMPLETED', undefined]) {
+      const html = render(PaymentRow, {}, { payment: pay(s), showBooking: true });
+      assert.ok(html.includes('تأكيد الاستلام') && html.includes('رفض'), `confirm offered for booking ${s}`);
+    }
+    for (const s of ['CANCELLED', 'NO_SHOW']) {
+      const html = render(PaymentRow, {}, { payment: pay(s), showBooking: true });
+      assert.ok(!html.includes('تأكيد الاستلام') && html.includes('لا يمكن تأكيد الدفعة') && html.includes('رفض'), `confirm hidden for booking ${s}`);
+    }
+  });
+
   await t('admin bookings (real): loading and empty states render without mock data', () => {
     assert.ok(render(AdminBookingsPage).includes('جارٍ تحميل الحجوزات'));
     assert.ok(render(AdminBookingsPage, { '["real-bookings",{}]': [] }).includes('لا توجد حجوزات'));

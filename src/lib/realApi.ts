@@ -100,6 +100,8 @@ export interface RealPayment {
   reviewedByUserId: string | null;
   bookingTotal: number;
   bookingPaidAmount: number;
+  /** Status of the booking (admin view); payments of cancelled / no-show bookings cannot be confirmed. */
+  bookingStatus?: RealBookingStatus;
   /** Admin responses only; null when the account no longer exists. */
   customer?: CustomerContact | null;
 }
@@ -312,7 +314,7 @@ export const customerBookingsApi = {
 
 // ───────────── Customer manual payments (P5) ─────────────
 
-export type CustomerPayment = Omit<RealPayment, 'customerId' | 'reviewedByUserId' | 'bookingTotal' | 'bookingPaidAmount' | 'customer'>;
+export type CustomerPayment = Omit<RealPayment, 'customerId' | 'reviewedByUserId' | 'bookingTotal' | 'bookingPaidAmount' | 'bookingStatus' | 'customer'>;
 
 export const customerPaymentsApi = {
   list: (bookingId: string) => http<CustomerPayment[]>('GET', `/me/bookings/${id(bookingId)}/payments`),
