@@ -1,9 +1,36 @@
 import { Star } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Avatar } from '@/src/components/ui/Avatar';
+import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { SEED_REVIEWS } from '@/src/data/reviews';
+import { USE_REAL_API } from '@/src/lib/http';
 
+/**
+ * Real API mode: there is no reviews backend yet, so no review, rating or count is shown (never invented content).
+ * Mock mode keeps the existing demo page unchanged.
+ */
 export function ReviewsPage() {
+  return USE_REAL_API ? <ReviewsComingSoon /> : <MockReviewsPage />;
+}
+
+export function ReviewsComingSoon() {
+  return (
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <Card className="max-w-2xl mx-auto space-y-4 text-center">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">آراء العميلات</h1>
+        <p className="text-[15px] text-[#5A3F4B] leading-relaxed">
+          سيتم عرض التقييمات هنا بعد إتمام الحجوزات في النسخة القادمة. لا توجد تقييمات معروضة حالياً.
+        </p>
+        <Link to="/booking" className="inline-block">
+          <Button variant="primary">احجزي الآن</Button>
+        </Link>
+      </Card>
+    </div>
+  );
+}
+
+function MockReviewsPage() {
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">

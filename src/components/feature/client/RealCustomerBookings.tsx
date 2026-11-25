@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -44,9 +44,20 @@ export const CANCELLATION_POLICY_AR = [
 
 /** P8 (real API only): the signed-in customer's bookings (GET /me/bookings), cancellation and manual payments. */
 export function RealCustomerBookings({ compact = false }: { compact?: boolean }) {
+  const toast = useToast();
   const query = useQuery({ queryKey: ['customer-bookings'], queryFn: customerBookingsApi.list });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = query.data?.find((b) => b.id === selectedId) ?? null;
+  // Payment link from the admin (/client/bookings?booking=<id>): open that booking if it is one of this customer's.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linked = compact ? null : linkedBooking(searchParams.get('booking'), query.data);
+  useEffect(() => {
+    if (!linked) return;
+    if (linked.found) setSelectedId(linked.id);
+    else toast.error('لم يتم العثور على الحجز.');
+    setSearchParams((p) => { p.delete('booking'); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked?.id, linked?.found]);
+  const selected = query.data?.find((b) => b.id === (selectedId ?? (linked?.found ? linked.id : null))) ?? null;
   const list = compact ? (query.data ?? []).filter((b) => b.status === 'PENDING' || b.status === 'CONFIRMED').slice(0, 3) : query.data ?? [];
 
   if (query.isLoading) return <LoadingState title="جارٍ تحميل حجوزاتك" />;
@@ -76,6 +87,16 @@ export function RealCustomerBookings({ compact = false }: { compact?: boolean })
       <BookingDetails booking={selected} onClose={() => setSelectedId(null)} />
     </>
   );
+}
+
+/**
+ * ?booking=<id> against the customer's own bookings (GET /me/bookings returns only theirs). null while there is no
+ * param or the list has not loaded yet.
+ */
+export function linkedBooking(param: string | null, bookings: CustomerBooking[] | undefined): { id: string; found: boolean } | null {
+  const id = param?.trim();
+  if (!id || !bookings) return null;
+  return { id, found: bookings.some((b) => b.id === id) };
 }
 
 function BookingDetails({ booking, onClose }: { booking: CustomerBooking | null; onClose: () => void }) {
@@ -151,11 +172,20 @@ export function paymentRequestBody(method: RealPaymentMethod, amount: string, po
 }
 
 /**
- * Methods the customer can choose. Beta: cash is the only manual method (approved decision); F6 adds the wallet and
- * points. A pending cash record blocks another manual one, but wallet/points stay available (same rule as the server).
+ * Methods the customer can choose. Beta: manual payments are cash and bank transfer (approved decision); F6 adds the
+ * wallet and points. A pending manual record blocks another manual one, but wallet/points stay available (same rule as
+ * the server).
  */
 export function availablePaymentMethods(hasPendingManual: boolean): RealPaymentMethod[] {
-  return hasPendingManual ? ['WALLET', 'LOYALTY_POINTS'] : ['CASH', 'WALLET', 'LOYALTY_POINTS'];
+  return hasPendingManual ? ['WALLET', 'LOYALTY_POINTS'] : ['CASH', 'BANK_TRANSFER', 'WALLET', 'LOYALTY_POINTS'];
+}
+
+/** Same rule as the server (SubmitPaymentDto + payments.service): required for a bank transfer, 4–100 safe characters. */
+export function transferReferenceError(value: string): string | null {
+  const v = value.trim();
+  if (v.length < 4) return '4 أحرف على الأقل';
+  if (!/^[\p{L}\p{N} ._\-/#]+$/u.test(v)) return 'استخدمي الأحرف والأرقام فقط (ويُسمح بـ . _ - / #)';
+  return null;
 }
 
 export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
@@ -166,8 +196,8 @@ export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
   // Display only (the server re-checks every amount): total - confirmed (booking.paidAmount) - pending.
   const outstanding = Math.max(0, Math.round((booking.pricing.totalPayable - booking.paidAmount - pendingTotal) * 100) / 100);
   const hasPending = pendingTotal > 0;
-  // Beta: cash is the only manual method (approved decision); F6 adds the wallet and loyalty points. A pending cash
-  // record blocks another manual one, but wallet/points payments are still allowed (the server applies the same rule).
+  // Beta: cash and bank transfer are the manual methods (approved decision); F6 adds the wallet and loyalty points. A
+  // pending manual record blocks another manual one, but wallet/points payments are still allowed (the server applies the same rule).
   const methods = availablePaymentMethods(hasPending);
   const [chosen, setMethod] = useState<RealPaymentMethod>('CASH');
   const method = methods.includes(chosen) ? chosen : methods[0]!;
@@ -197,7 +227,8 @@ export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
   });
   const canPay = PAYABLE_STATUSES.includes(booking.status) && booking.paymentStatus !== 'PAID' && outstanding > 0;
   const amountValid = MONEY.test(amount.trim()) && Number(amount) > 0;
-  const refValid = method !== 'BANK_TRANSFER' || reference.trim().length >= 4;
+  const refError = method === 'BANK_TRANSFER' ? transferReferenceError(reference) : null;
+  const refValid = refError === null;
   const pointsError = points ? pointsInputError(points) : null;
   const inputValid = method === 'LOYALTY_POINTS' ? points !== '' && !pointsError : amountValid && refValid;
 
@@ -233,7 +264,7 @@ export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
           </div>
           {method === 'BANK_TRANSFER' && (
             <Input label="رقم مرجع التحويل" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)}
-              error={reference && !refValid ? '4 أحرف على الأقل' : undefined} />
+              error={reference && refError ? refError : undefined} />
           )}
           {method === 'WALLET' && (
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#5A3F4B]">

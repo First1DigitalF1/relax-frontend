@@ -181,8 +181,51 @@ try {
     assert.ok(s.includes('onRetry={() => void packagesQuery.refetch()}'));
     assert.ok(!/USE_REAL_API|ORDER_CREATION_AVAILABLE/.test(s));
   });
+
+  // ── /reviews (public): seeded demo reviews only in mock mode ──
+  await t('reviews page (mock mode): seeded demo reviews shown unchanged', async () => {
+    const { ReviewsPage } = await mod('/src/pages/public/ReviewsPage.tsx');
+    const { SEED_REVIEWS } = await mod('/src/data/reviews.ts');
+    const html = renderToString(React.createElement(MemoryRouter, null, React.createElement(ReviewsPage)));
+    for (const r of SEED_REVIEWS) assert.ok(html.includes(r.clientName), r.clientName);
+    assert.ok(html.includes('آراء وتقييمات ضيفاتنا') && html.includes('920+'));
+    assert.ok(!html.includes('سيتم عرض التقييمات هنا'));
+  });
 } finally {
   await server.close();
+}
+
+// ── /reviews in REAL API mode: no invented reviews, ratings or counts; honest placeholder ──
+{
+  process.env.VITE_USE_REAL_API = 'true';
+  const real = await createServer({
+    root,
+    configFile: path.join(root, 'vite.config.ts'),
+    envDir: mkdtempSync(path.join(tmpdir(), 'relax-env-')),
+    logLevel: 'error',
+    server: { middlewareMode: true, hmr: false, watch: null },
+    appType: 'custom',
+  });
+  try {
+    const { ReviewsPage } = await real.ssrLoadModule('/src/pages/public/ReviewsPage.tsx');
+    const { SEED_REVIEWS } = await real.ssrLoadModule('/src/data/reviews.ts');
+    const React = (await import('react')).default;
+    const { renderToString } = await import('react-dom/server');
+    const { MemoryRouter } = await import('react-router-dom');
+    await t('reviews page (real mode): no seeded names, ratings or counts; placeholder and booking link shown', () => {
+      const html = renderToString(React.createElement(MemoryRouter, null, React.createElement(ReviewsPage)));
+      for (const r of SEED_REVIEWS) {
+        assert.ok(!html.includes(r.clientName), `seed name shown: ${r.clientName}`);
+        assert.ok(!html.includes(r.comment), 'seed comment shown');
+      }
+      for (const fake of ['4.9', '920+', 'تقييمات حقيقية موثقة']) assert.ok(!html.includes(fake), fake);
+      assert.ok(html.includes('آراء العميلات'));
+      assert.ok(html.includes('سيتم عرض التقييمات هنا بعد إتمام الحجوزات في النسخة القادمة. لا توجد تقييمات معروضة حالياً.'));
+      assert.ok(html.includes('href="/booking"') && html.includes('احجزي الآن'));
+    });
+  } finally {
+    await real.close();
+  }
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -40,7 +40,7 @@ export const clientRoutes: RouteObject[] = [
   {
     path: '/client',
     element: (
-      <RoleGuard allowedRoles={[...CLIENT_AREA_ROLES]} redirectTo="/client/login">
+      <RoleGuard allowedRoles={[...CLIENT_AREA_ROLES]} redirectTo="/client/login" keepNext={USE_REAL_API}>
         <PublicLayout />
       </RoleGuard>
     ),

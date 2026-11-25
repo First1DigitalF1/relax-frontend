@@ -104,6 +104,8 @@ try {
     assert.equal(authUi.safeNext('//evil.example'), '/client');
     assert.equal(authUi.safeNext('https://evil.example'), '/client');
     assert.equal(authUi.safeNext(null), '/client');
+    assert.equal(authUi.safeNext('/\\evil.example'), '/client', 'backslash variant of //');
+    assert.equal(authUi.safeNext('/client/bookings?booking=bk-1'), '/client/bookings?booking=bk-1');
   });
 
   await t('account pages: login form (no phone/demo), verify page states, reset request vs new-password form', () => {
@@ -201,7 +203,7 @@ try {
     const pay = (b, list) => render(CustomerPayments, { props: { booking: b }, cache: { [`["customer-payments","${b.id}"]`]: list } });
     const unpaid = pay(booking(), []);
     assert.ok(unpaid.includes('إرسال الدفعة') && unpaid.includes('400.50') && unpaid.includes('ادفعي نقداً'));
-    assert.ok(!unpaid.includes('رقم مرجع التحويل') && !unpaid.includes('value="BANK_TRANSFER"'), 'Beta: cash only, no bank-transfer option');
+    assert.ok(!unpaid.includes('رقم مرجع التحويل'), 'reference field only once bank transfer is chosen (cash is the default)');
     const pending = pay(booking(), [{ id: 'p1', bookingId: 'bk-1', method: 'BANK_TRANSFER', amount: 400.5, reference: 'TRX-1', status: 'PENDING', rejectionReason: null, submittedAt: '', reviewedAt: null }]);
     assert.ok(pending.includes('بانتظار المراجعة') && !pending.includes('إرسال الدفعة'));
     const rejected = pay(booking(), [{ id: 'p2', bookingId: 'bk-1', method: 'CASH', amount: 50, reference: null, status: 'REJECTED', rejectionReason: 'لم يصل', submittedAt: '', reviewedAt: '' }]);
@@ -215,6 +217,72 @@ try {
     await real.customerPaymentsApi.list('bk-1');
     assert.deepEqual(seen(), ['POST /me/bookings/bk-1/payments', 'GET /me/bookings/bk-1/payments']);
     assert.deepEqual(calls[0].body, { method: 'BANK_TRANSFER', amount: 400.5, reference: 'TRX-1' });
+  });
+
+  await t('bank transfer (real): offered next to cash; blocked like cash while a manual payment is pending', async () => {
+    const m = await mod('/src/components/feature/client/RealCustomerBookings.tsx');
+    assert.deepEqual(m.availablePaymentMethods(false), ['CASH', 'BANK_TRANSFER', 'WALLET', 'LOYALTY_POINTS']);
+    assert.deepEqual(m.availablePaymentMethods(true), ['WALLET', 'LOYALTY_POINTS']);
+    const html = render(CustomerPayments, { props: { booking: booking() }, cache: { '["customer-payments","bk-1"]': [] } });
+    // The Select renders its options only when opened; the closed form shows cash as the default method.
+    assert.ok(html.includes('نقداً') && html.includes('ادفعي نقداً') && !html.includes('رقم مرجع التحويل'), 'cash stays the default');
+  });
+
+  await t('bank transfer (real): request body carries method and trimmed reference; reference rules match the server', async () => {
+    const m = await mod('/src/components/feature/client/RealCustomerBookings.tsx');
+    assert.deepEqual(m.paymentRequestBody('BANK_TRANSFER', '400.5', '', '  TRX-1001 '), { method: 'BANK_TRANSFER', amount: 400.5, reference: 'TRX-1001' });
+    assert.deepEqual(m.paymentRequestBody('CASH', '400.5', '', 'ignored'), { method: 'CASH', amount: 400.5 });
+    for (const ok of ['TRX-1001', '12345678', 'حوالة 55/7#', 'ab.c_d']) assert.equal(m.transferReferenceError(ok), null, ok);
+    assert.equal(m.transferReferenceError(''), '4 أحرف على الأقل', 'required for a bank transfer (server rejects a missing reference)');
+    assert.equal(m.transferReferenceError('ab1'), '4 أحرف على الأقل');
+    assert.match(m.transferReferenceError('TRX<1001>'), /الأحرف والأرقام/);
+    calls.length = 0;
+    respond = () => ({ status: 201, body: {} });
+    await real.customerPaymentsApi.submit('bk-1', m.paymentRequestBody('BANK_TRANSFER', '100', '', 'TRX-1001'));
+    assert.deepEqual(calls[0].body, { method: 'BANK_TRANSFER', amount: 100, reference: 'TRX-1001' });
+  });
+
+  await t('payment link (real): ?booking=<own id> opens that booking over the list', async () => {
+    const m = await mod('/src/components/feature/client/RealCustomerBookings.tsx');
+    const cache = { '["customer-bookings"]': [booking(), booking({ id: 'bk-2', serviceNameAr: 'حمام مغربي' })] };
+    assert.deepEqual(m.linkedBooking('bk-2', cache['["customer-bookings"]']), { id: 'bk-2', found: true });
+    const html = render(RealCustomerBookings, { url: '/client/bookings?booking=bk-2', cache });
+    assert.ok(html.includes('مساج ملكي') && html.includes('حمام مغربي'), 'list still rendered');
+    assert.ok(html.includes('role="dialog"') && html.includes('aria-label="حمام مغربي"'), 'details drawer open on the linked booking');
+    assert.ok(!html.includes('aria-label="مساج ملكي"'), 'only the linked booking is opened');
+  });
+
+  await t('payment link (real): unknown / other customer id -> not found (toast), list only; no param -> list only', async () => {
+    const m = await mod('/src/components/feature/client/RealCustomerBookings.tsx');
+    const list = [booking()];
+    assert.deepEqual(m.linkedBooking('bk-someone-else', list), { id: 'bk-someone-else', found: false });
+    assert.equal(m.linkedBooking(null, list), null);
+    assert.equal(m.linkedBooking('', list), null);
+    assert.equal(m.linkedBooking('bk-1', undefined), null, 'waits for the list before deciding');
+    const cache = { '["customer-bookings"]': list };
+    const plain = render(RealCustomerBookings, { url: '/client/bookings', cache });
+    const unknown = render(RealCustomerBookings, { url: '/client/bookings?booking=bk-someone-else', cache });
+    assert.equal(unknown, plain, 'unknown id renders exactly the plain list');
+    assert.ok(plain.includes('مساج ملكي') && !plain.includes('role="dialog"'));
+    const compact = render(RealCustomerBookings, { url: '/client?booking=bk-1', cache, props: { compact: true } });
+    assert.equal(compact, render(RealCustomerBookings, { url: '/client', cache, props: { compact: true } }), 'home card ignores the param');
+  });
+
+  await t('payment link (real): signed-out visitor goes to login with ?next= and returns to the linked booking', async () => {
+    const { loginRedirect } = await mod('/src/router/guards.tsx');
+    const url = loginRedirect('/client/login', { pathname: '/client/bookings', search: '?booking=bk-1' }, true);
+    assert.equal(url, '/client/login?next=%2Fclient%2Fbookings%3Fbooking%3Dbk-1');
+    assert.equal(authUi.safeNext(new URLSearchParams(url.split('?')[1]).get('next')), '/client/bookings?booking=bk-1', 'login returns to the link');
+    assert.equal(loginRedirect('/client/login', { pathname: '/client', search: '' }, false), '/client/login', 'off by default');
+    const { RoleGuard } = await mod('/src/router/guards.tsx');
+    const { Routes, Route, useLocation } = await import('react-router-dom');
+    const Where = () => h('span', null, `at:${useLocation().pathname}${useLocation().search}`);
+    useAuthStore.getState().logout?.();
+    const html = render(() => h(Routes, null,
+      h(Route, { path: '/client/login', element: h(Where) }),
+      h(Route, { path: '/client/bookings', element: h(RoleGuard, { allowedRoles: ['CLIENT'], redirectTo: '/client/login', keepNext: true }, h('span', null, 'secret')) })),
+    { url: '/client/bookings?booking=bk-1' });
+    assert.ok(!html.includes('secret'), 'guarded content not rendered while signed out');
   });
 
   await t('conflict and errors map to clear Arabic messages (slot taken, payment pending, amount too high, invalid link)', () => {
@@ -255,6 +323,18 @@ try {
     assert.deepEqual([...CLIENT_AREA_ROLES], ['CLIENT', 'ADMIN']);
     const paths = clientRoutes.flatMap((r) => [r.path, ...(r.children ?? []).map((c) => c.path)]).filter(Boolean);
     assert.ok(!paths.includes('/client/register') && !paths.includes('/verify-email'));
+    assert.equal(clientRoutes.find((r) => r.path === '/client').element.props.keepNext, false, 'mock login redirect has no ?next=');
+    assert.equal(calls.length, 0, 'no network in mock mode');
+  });
+
+  await t('mock mode: my bookings page unchanged (mock screen, ?booking= ignored, no bank-transfer form, no network)', async () => {
+    useAuthStore.getState().quickSignInAs('CLIENT');
+    const { ClientBookingsPage } = await mod('/src/pages/client/ClientBookingsPage.tsx');
+    calls.length = 0;
+    const plain = render(ClientBookingsPage, { url: '/client/bookings' });
+    const linked = render(ClientBookingsPage, { url: '/client/bookings?booking=bk-1' });
+    assert.equal(linked, plain, '?booking= has no effect in mock mode');
+    assert.ok(!plain.includes('تحويل بنكي') && !plain.includes('رقم مرجع التحويل') && !plain.includes('role="dialog"'));
     assert.equal(calls.length, 0, 'no network in mock mode');
   });
 } finally {

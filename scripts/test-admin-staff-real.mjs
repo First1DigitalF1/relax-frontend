@@ -196,6 +196,33 @@ try {
     }
   });
 
+  await t('copy payment link (real): shown while a balance is due; hidden once fully paid', async () => {
+    const { CopyPaymentLinkButton } = await mod('/src/components/feature/bookings/RealBookingsPanel.tsx');
+    assert.ok(render(CopyPaymentLinkButton, {}, { booking }).includes('نسخ رابط الدفع'), 'balance 300.50 due');
+    assert.ok(render(CopyPaymentLinkButton, {}, { booking: { ...booking, paidAmount: 0, paymentStatus: 'UNPAID' } }).includes('نسخ رابط الدفع'));
+    for (const paidAmount of [400.5, 450]) {
+      assert.equal(render(CopyPaymentLinkButton, {}, { booking: { ...booking, paidAmount, paymentStatus: 'PAID' } }), '', `paid ${paidAmount}`);
+    }
+  });
+
+  await t('copy payment link (real): copies the customer booking link and confirms; falls back to a prompt', async () => {
+    const { copyPaymentLink } = await mod('/src/components/feature/bookings/RealBookingsPanel.tsx');
+    calls.length = 0;
+    const written = [];
+    const prompts = [];
+    let toasts = 0;
+    const deps = (clipboard) => ({ origin: 'https://relax.test', clipboard, prompt: (m, v) => prompts.push([m, v]), onCopied: () => toasts++ });
+    assert.equal(await copyPaymentLink('bk_abc123', deps({ writeText: async (s) => { written.push(s); } })), 'copied');
+    assert.deepEqual(written, ['https://relax.test/client/bookings?booking=bk_abc123']);
+    assert.equal(toasts, 1);
+    assert.equal(prompts.length, 0);
+    assert.equal(await copyPaymentLink('bk_abc123', deps({ writeText: async () => { throw new Error('NotAllowedError'); } })), 'prompted');
+    assert.equal(await copyPaymentLink('bk_abc123', deps(undefined)), 'prompted');
+    assert.deepEqual(prompts, Array(2).fill(['انسخي الرابط يدوياً', 'https://relax.test/client/bookings?booking=bk_abc123']));
+    assert.equal(toasts, 1, 'no success toast when the copy failed');
+    assert.equal(calls.length, 0, 'no network');
+  });
+
   await t('admin bookings (real): loading and empty states render without mock data', () => {
     assert.ok(render(AdminBookingsPage).includes('جارٍ تحميل الحجوزات'));
     assert.ok(render(AdminBookingsPage, { '["real-bookings",{}]': [] }).includes('لا توجد حجوزات'));
@@ -306,7 +333,13 @@ try {
     calls.length = 0;
     const html = render(AdminBookingsPage);
     assert.ok(!html.includes('المدفوعات اليدوية'));
+    assert.ok(!html.includes('نسخ رابط الدفع'));
     assert.equal(calls.length, 0);
+  });
+
+  await t('mock mode: copy payment link button never renders', async () => {
+    const { CopyPaymentLinkButton } = await mod('/src/components/feature/bookings/RealBookingsPanel.tsx');
+    assert.equal(render(CopyPaymentLinkButton, {}, { booking }), '');
   });
 
   await t('mock mode: staff dashboard keeps the mock screen (no real bookings card, no network)', async () => {

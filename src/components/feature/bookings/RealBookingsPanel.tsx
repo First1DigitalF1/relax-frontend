@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { Copy, RefreshCw } from 'lucide-react';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -15,6 +15,7 @@ import { Select } from '@/src/components/ui/Select';
 import { Tabs } from '@/src/components/ui/Tabs';
 import { useCities } from '@/src/hooks/useCities';
 import { useToast } from '@/src/hooks/useToast';
+import { USE_REAL_API } from '@/src/lib/http';
 import { formatPrice } from '@/src/lib/pricing';
 import {
   BOOKING_NEXT_STATUSES,
@@ -169,6 +170,7 @@ function BookingDrawer({ booking, names, onClose }: { booking: RealBooking | nul
           <Badge variant={BOOKING_PAYMENT_STATUS_AR[booking.paymentStatus].variant}>
             {BOOKING_PAYMENT_STATUS_AR[booking.paymentStatus].label} · {formatPrice(booking.paidAmount)}
           </Badge>
+          <CopyPaymentLinkButton booking={booking} />
         </div>
         <dl className="grid grid-cols-2 gap-3 text-[13px]">
           <Info label="الموعد" value={`${booking.date} · ${booking.startTime}–${booking.endTime}`} ltr />
@@ -228,6 +230,56 @@ function BookingDrawer({ booking, names, onClose }: { booking: RealBooking | nul
         <Textarea label="سبب الإلغاء" optional value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
       </Modal>
     </Drawer>
+  );
+}
+
+/** Manual payment only: the link opens the customer's bookings page (login required); no gateway, no public payment URL. */
+export function paymentLinkUrl(origin: string, bookingId: string): string {
+  return `${origin}/client/bookings?booking=${encodeURIComponent(bookingId)}`;
+}
+
+/** Copies the link; if the clipboard is unavailable or refused, shows it in a prompt for manual copying. */
+export async function copyPaymentLink(
+  bookingId: string,
+  deps: {
+    origin: string;
+    clipboard?: { writeText: (text: string) => Promise<void> };
+    prompt: (message: string, value: string) => unknown;
+    onCopied: () => void;
+  },
+): Promise<'copied' | 'prompted'> {
+  const url = paymentLinkUrl(deps.origin, bookingId);
+  try {
+    if (!deps.clipboard) throw new Error('clipboard unavailable');
+    await deps.clipboard.writeText(url);
+    deps.onCopied();
+    return 'copied';
+  } catch {
+    deps.prompt('انسخي الرابط يدوياً', url);
+    return 'prompted';
+  }
+}
+
+/** Real API mode only; hidden once the booking is fully paid. */
+export function CopyPaymentLinkButton({ booking }: { booking: RealBooking }) {
+  const toast = useToast();
+  if (!USE_REAL_API || booking.paidAmount >= booking.pricing.totalPayable) return null;
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      iconStart={<Copy className="w-3.5 h-3.5" />}
+      onClick={() =>
+        void copyPaymentLink(booking.id, {
+          origin: window.location.origin,
+          clipboard: navigator.clipboard,
+          prompt: (message, value) => window.prompt(message, value),
+          onCopied: () => toast.success('تم نسخ رابط الدفع. أرسليه للعميلة.'),
+        })
+      }
+    >
+      نسخ رابط الدفع
+    </Button>
   );
 }
 

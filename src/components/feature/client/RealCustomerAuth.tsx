@@ -15,7 +15,8 @@ const PASSWORD_HINT = '10 أحرف على الأقل وتحتوي على حرف 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ غير متوقع');
 /** Only same-site paths are accepted as a post-login destination (no open redirects). */
-export const safeNext = (next: string | null): string => (next && next.startsWith('/') && !next.startsWith('//') ? next : '/client');
+export const safeNext = (next: string | null): string =>
+  next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/client';
 
 function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
