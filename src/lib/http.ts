@@ -87,6 +87,14 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   AUTH_EMAIL_NOT_VERIFIED: 'يرجى تأكيد بريدك الإلكتروني أولاً من الرابط المرسل إليكِ',
   AUTH_TOKEN_INVALID: 'الرابط غير صالح أو منتهي الصلاحية',
   NOTIFICATION_NOT_FOUND: 'الإشعار غير موجود',
+  // W2-F2: reviews
+  REVIEW_NOT_FOUND: 'التقييم غير موجود',
+  REVIEW_ALREADY_EXISTS: 'لقد قيّمتِ هذه الجلسة من قبل.',
+  REVIEW_BOOKING_NOT_COMPLETED: 'يمكن التقييم بعد إتمام الجلسة ودفع قيمتها.',
+  REVIEW_BOOKING_NOT_PAID: 'يمكن التقييم بعد إتمام الجلسة ودفع قيمتها.',
+  REVIEW_NOT_EDITABLE: 'لا يمكن تعديل تقييم منشور.',
+  REVIEW_EDIT_WINDOW_CLOSED: 'انتهت مدة تعديل التقييم (7 أيام).',
+  REVIEW_INVALID_TRANSITION: 'تم تغيير حالة هذا التقييم مسبقاً',
 };
 
 export class ApiError extends Error {

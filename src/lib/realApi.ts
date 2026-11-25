@@ -679,3 +679,61 @@ export const AUDIT_ENTITY_AR: Record<string, string> = {
   BOOKING: 'حجز',
   PAYMENT: 'دفعة',
 };
+
+// ───────────── W2-F2: reviews ─────────────
+
+export type ReviewStatus = 'PENDING' | 'PUBLISHED' | 'HIDDEN';
+
+/** The customer's own review (GET /me/reviews). `editable` is computed by the server (7 days, not published). */
+export interface MyReview {
+  id: string;
+  bookingId: string;
+  serviceId: string;
+  rating: number;
+  comment: string | null;
+  status: ReviewStatus;
+  createdAt: string;
+  updatedAt: string;
+  editable: boolean;
+}
+
+export interface AdminReview extends MyReview {
+  customerId: string;
+  customerName: string | null;
+  serviceNameAr: string | null;
+  moderatedAt: string | null;
+  moderatedByUserId: string | null;
+}
+
+/** Public: PUBLISHED reviews only, customer first name only. */
+export interface PublicReview {
+  id: string;
+  serviceId: string;
+  serviceNameAr: string | null;
+  customerFirstName: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+export const REVIEW_STATUS_AR: Record<ReviewStatus, { label: string; variant: 'success' | 'warning' | 'neutral' }> = {
+  PENDING: { label: 'بانتظار المراجعة', variant: 'warning' },
+  PUBLISHED: { label: 'منشور', variant: 'success' },
+  HIDDEN: { label: 'مخفي', variant: 'neutral' },
+};
+
+export const REVIEW_COMMENT_MAX = 1000;
+
+export const reviewsApi = {
+  // Customer
+  mine: () => http<MyReview[]>('GET', '/me/reviews'),
+  create: (bookingId: string, body: { rating: number; comment?: string }) =>
+    http<MyReview>('POST', `/me/bookings/${id(bookingId)}/review`, body),
+  update: (reviewId: string, body: { rating?: number; comment?: string }) => http<MyReview>('PATCH', `/me/reviews/${id(reviewId)}`, body),
+  // Admin
+  list: (f: { status?: ReviewStatus; serviceId?: string }) =>
+    http<AdminReview[]>('GET', `/reviews${qs({ status: f.status, serviceId: f.serviceId })}`),
+  setStatus: (reviewId: string, status: 'PUBLISHED' | 'HIDDEN') => http<AdminReview>('PATCH', `/reviews/${id(reviewId)}/status`, { status }),
+  // Public
+  published: (f: { serviceId?: string } = {}) => http<PublicReview[]>('GET', `/public/reviews${qs({ serviceId: f.serviceId })}`),
+};

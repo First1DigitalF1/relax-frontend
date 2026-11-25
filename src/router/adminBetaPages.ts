@@ -17,6 +17,7 @@ export const REAL_API_ADMIN_PATHS: readonly string[] = [
   '/admin/profile', // Batch D: account details + real password change
   '/admin/clients', // Batch E: read-only customer directory
   '/admin/marketing', // F3: coupons only (other marketing tools not shown in real mode)
+  '/admin/reviews', // W2-F2: review moderation
 ];
 
 /** Target of the "not available in Beta" link; same page the admin login opens in real mode. */

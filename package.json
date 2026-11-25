@@ -33,7 +33,8 @@
     "test:offers-real": "node scripts/test-offers-real.mjs",
     "test:loyalty-real": "node scripts/test-loyalty-real.mjs",
     "test:wallet-real": "node scripts/test-wallet-real.mjs",
-    "test:giftcards-real": "node scripts/test-giftcards-real.mjs"
+    "test:giftcards-real": "node scripts/test-giftcards-real.mjs",
+    "test:reviews-real": "node scripts/test-reviews-real.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

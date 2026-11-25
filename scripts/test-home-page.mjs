@@ -212,16 +212,16 @@ try {
     const React = (await import('react')).default;
     const { renderToString } = await import('react-dom/server');
     const { MemoryRouter } = await import('react-router-dom');
-    await t('reviews page (real mode): no seeded names, ratings or counts; placeholder and booking link shown', () => {
-      const html = renderToString(React.createElement(MemoryRouter, null, React.createElement(ReviewsPage)));
+    await t('reviews page (real mode): no seeded names, ratings or counts; real reviews load from the API', async () => {
+      const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const html = renderToString(React.createElement(QueryClientProvider, { client: qc }, React.createElement(MemoryRouter, null, React.createElement(ReviewsPage))));
       for (const r of SEED_REVIEWS) {
         assert.ok(!html.includes(r.clientName), `seed name shown: ${r.clientName}`);
         assert.ok(!html.includes(r.comment), 'seed comment shown');
       }
       for (const fake of ['4.9', '920+', 'تقييمات حقيقية موثقة']) assert.ok(!html.includes(fake), fake);
-      assert.ok(html.includes('آراء العميلات'));
-      assert.ok(html.includes('سيتم عرض التقييمات هنا بعد إتمام الحجوزات في النسخة القادمة. لا توجد تقييمات معروضة حالياً.'));
-      assert.ok(html.includes('href="/booking"') && html.includes('احجزي الآن'));
+      assert.ok(html.includes('آراء العميلات') && html.includes('جارٍ تحميل التقييمات'), 'title + loading state (published reviews come from GET /public/reviews)');
     });
   } finally {
     await real.close();

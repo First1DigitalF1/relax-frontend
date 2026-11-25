@@ -19,6 +19,8 @@ import { Skeleton } from '@/src/components/ui/Skeleton';
 import { Tabs } from '@/src/components/ui/Tabs';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealReviewsPanel } from '@/src/components/feature/reviews/RealReviewsPanel';
 import type { Review } from '@/src/types/domain';
 
 interface SatisfactionPoint {
@@ -28,7 +30,23 @@ interface SatisfactionPoint {
   count: number;
 }
 
+/** W2-F2: real API mode moderates real customer reviews; mock mode keeps the existing demo page unchanged. */
 export function AdminReviewsPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <div>
+          <h1 className="text-[28px] font-bold text-[#2B151F]">آراء العميلات</h1>
+          <p className="text-[13px] text-[#8E717D] mt-0.5">مراجعة تقييمات الجلسات المكتملة ونشرها أو إخفاؤها.</p>
+        </div>
+        <RealReviewsPanel />
+      </div>
+    );
+  }
+  return <MockAdminReviewsPage />;
+}
+
+function MockAdminReviewsPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 

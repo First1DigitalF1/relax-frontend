@@ -11,6 +11,7 @@ import { Input, Textarea } from '@/src/components/ui/Input';
 import { LoadingState } from '@/src/components/ui/LoadingState';
 import { Modal } from '@/src/components/ui/Modal';
 import { Select } from '@/src/components/ui/Select';
+import { CustomerReviewSection } from '@/src/components/feature/reviews/CustomerReviewSection';
 import { useToast } from '@/src/hooks/useToast';
 import { formatPrice } from '@/src/lib/pricing';
 import {
@@ -140,6 +141,7 @@ function BookingDetails({ booking, onClose }: { booking: CustomerBooking | null;
         )}
         {cancellable && <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>إلغاء الحجز</Button>}
         <CustomerPayments booking={booking} />
+        <CustomerReviewSection booking={booking} />
       </div>
       <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} size="sm" title="إلغاء الحجز"
         footer={<div className="flex gap-2 justify-end"><Button variant="secondary" onClick={() => setCancelOpen(false)}>تراجع</Button>
