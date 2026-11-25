@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { StaffScheduleSection } from '@/src/components/feature/staff/StaffScheduleSection';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
@@ -189,7 +190,12 @@ function ProfileSection({ staff }: { staff: RealStaff }) {
     <div className="space-y-5">
       <div className="grid gap-3 md:grid-cols-2">
         <Select label="الفرع" value={form.branchId} onChange={(branchId) => setForm((p) => ({ ...p, branchId }))} options={options.branches} />
-        <Input label="نسبة العمولة (%)" variant="number" value={form.commissionRate} onChange={(e) => setForm((p) => ({ ...p, commissionRate: e.target.value }))} />
+        <div className="space-y-1">
+          <Input label="نسبة العمولة (%)" variant="number" value={form.commissionRate} onChange={(e) => setForm((p) => ({ ...p, commissionRate: e.target.value }))} />
+          <Link to={`/admin/commissions?staffId=${encodeURIComponent(staff.id)}`} className="text-[12px] font-bold text-[#CF3A69] hover:underline">
+            عرض عمولات هذه الموظفة
+          </Link>
+        </div>
         <Input label="الجوال" optional variant="phone" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
         <Input label="التخصص" optional value={form.specialtyAr} onChange={(e) => setForm((p) => ({ ...p, specialtyAr: e.target.value }))} />
       </div>

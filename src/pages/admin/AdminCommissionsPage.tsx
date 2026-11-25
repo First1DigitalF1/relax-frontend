@@ -11,6 +11,8 @@ import { Skeleton } from '@/src/components/ui/Skeleton';
 import { Switch } from '@/src/components/ui/Switch';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealCommissionsPanel } from '@/src/components/feature/commissions/RealCommissionsPanel';
 import { formatCurrency, formatNumber } from '@/src/lib/formatters';
 import type { StaffCommissionPayout } from '@/src/types/domain';
 
@@ -23,7 +25,25 @@ const PAYOUT_STATUS_META: Record<
   PAID: { label: 'تم الصرف', variant: 'success' },
 };
 
+/** W2-F3: real API mode shows the real commissions ledger; mock mode keeps the existing demo page unchanged. */
 export function AdminCommissionsPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <div>
+          <h1 className="text-[28px] font-bold text-[#2B151F]">العمولات</h1>
+          <p className="text-[13px] text-[#8E717D] mt-0.5">
+            تُستحق العمولة عند إتمام الحجز ودفع قيمته: نسبة الأخصائية من قيمة الخدمات والإضافات بعد الخصم، بدون الضريبة والتوصيل.
+          </p>
+        </div>
+        <RealCommissionsPanel />
+      </div>
+    );
+  }
+  return <MockAdminCommissionsPage />;
+}
+
+function MockAdminCommissionsPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 

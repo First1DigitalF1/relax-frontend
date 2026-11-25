@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ScheduleSummary } from '@/src/components/feature/staff/StaffScheduleSection';
+import { StaffCommissionsSection } from '@/src/components/feature/commissions/StaffCommissionsSection';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -55,7 +56,12 @@ export function RealStaffHome({ section = 'home' }: { section?: 'home' | 'profil
           <Button variant="ghost" size="sm" iconStart={<LogOut className="w-4 h-4" />} onClick={signOut}>خروج</Button>
         </div>
       </div>
-      {section === 'profile' ? <ProfileCard /> : (
+      {section === 'profile' ? (
+        <>
+          <ProfileCard />
+          <StaffCommissionsSection />
+        </>
+      ) : (
         <>
           <StaffBookingsCard />
           <div className="grid gap-6 md:grid-cols-2">

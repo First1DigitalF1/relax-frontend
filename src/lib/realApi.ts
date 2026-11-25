@@ -737,3 +737,81 @@ export const reviewsApi = {
   // Public
   published: (f: { serviceId?: string } = {}) => http<PublicReview[]>('GET', `/public/reviews${qs({ serviceId: f.serviceId })}`),
 };
+
+// ───────────── W2-F3: commissions ─────────────
+
+export type CommissionStatus = 'EARNED' | 'PAID';
+
+export interface AdminCommission {
+  id: string;
+  bookingId: string;
+  bookingRef: string;
+  serviceNameAr: string | null;
+  bookingDate: string | null;
+  staffId: string;
+  staffName: string | null;
+  /** SAR: services + add-ons after discount, excluding VAT and delivery. */
+  basis: number;
+  rate: number;
+  amount: number;
+  status: CommissionStatus;
+  earnedAt: string;
+  paidAt: string | null;
+  paidByUserId: string | null;
+}
+
+export interface CommissionPage {
+  items: AdminCommission[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface CommissionSummaryRow {
+  staffId: string;
+  staffName: string | null;
+  earned: number;
+  paid: number;
+  pending: number;
+  count: number;
+}
+
+/** Staff self-service (GET /me/commissions). */
+export interface MyCommission {
+  id: string;
+  bookingRef: string;
+  serviceNameAr: string | null;
+  bookingDate: string | null;
+  basis: number;
+  rate: number;
+  amount: number;
+  status: CommissionStatus;
+  earnedAt: string;
+  paidAt: string | null;
+}
+
+export const COMMISSION_STATUS_AR: Record<CommissionStatus, { label: string; variant: 'warning' | 'success' }> = {
+  EARNED: { label: 'مستحقة', variant: 'warning' },
+  PAID: { label: 'مدفوعة', variant: 'success' },
+};
+
+export interface CommissionFilters {
+  staffId?: string;
+  status?: CommissionStatus;
+  /** Inclusive Riyadh dates (YYYY-MM-DD) on the earning date. */
+  from?: string;
+  to?: string;
+}
+
+export const commissionsApi = {
+  // Admin
+  list: (f: CommissionFilters & { page?: number; pageSize?: number }) =>
+    http<CommissionPage>('GET', `/commissions${qs({
+      staffId: f.staffId, status: f.status, from: f.from, to: f.to,
+      page: f.page ? String(f.page) : undefined, pageSize: f.pageSize ? String(f.pageSize) : undefined,
+    })}`),
+  summary: (f: { from?: string; to?: string }) => http<CommissionSummaryRow[]>('GET', `/commissions/summary${qs({ from: f.from, to: f.to })}`),
+  pay: (commissionId: string) => http<AdminCommission>('POST', `/commissions/${id(commissionId)}/pay`),
+  // Staff
+  mine: (f: { from?: string; to?: string }) => http<MyCommission[]>('GET', `/me/commissions${qs({ from: f.from, to: f.to })}`),
+};

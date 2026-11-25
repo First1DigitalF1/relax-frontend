@@ -95,6 +95,9 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   REVIEW_NOT_EDITABLE: 'لا يمكن تعديل تقييم منشور.',
   REVIEW_EDIT_WINDOW_CLOSED: 'انتهت مدة تعديل التقييم (7 أيام).',
   REVIEW_INVALID_TRANSITION: 'تم تغيير حالة هذا التقييم مسبقاً',
+  // W2-F3: commissions
+  COMMISSION_NOT_FOUND: 'العمولة غير موجودة',
+  COMMISSION_ALREADY_PAID: 'هذه العمولة مدفوعة بالفعل.',
 };
 
 export class ApiError extends Error {
