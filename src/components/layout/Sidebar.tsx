@@ -39,9 +39,12 @@ import {
   Users,
   Wand2,
   Workflow,
+  ScrollText,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { USE_REAL_API } from '@/src/lib/http';
 import { cn } from '@/src/lib/utils';
+import { isAdminPageAvailable } from '@/src/router/adminBetaPages';
 import { useUiStore } from '@/src/stores/uiStore';
 
 interface NavGroup {
@@ -55,7 +58,7 @@ interface NavGroup {
   }[];
 }
 
-const ADMIN_NAV_GROUPS: NavGroup[] = [
+export const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     title: 'عام',
     items: [
@@ -125,6 +128,27 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+/** Batch A: in Real API mode only pages backed by the real API are listed (mock mode: every item, unchanged). */
+export function visibleAdminNavGroups(realApi: boolean = USE_REAL_API): NavGroup[] {
+  const groups = ADMIN_NAV_GROUPS
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => isAdminPageAvailable(item.to, realApi))
+        .map((item) => (realApi && REAL_LABELS[item.to] ? { ...item, label: REAL_LABELS[item.to]! } : item)),
+    }))
+    .filter((group) => group.items.length > 0);
+  return realApi ? [...groups, ...REAL_ONLY_NAV_GROUPS] : groups;
+}
+
+/** F3: real mode offers less than the mock page for these items, so their label says what is actually there. */
+const REAL_LABELS: Record<string, string> = { '/admin/marketing': 'الكوبونات والعروض والولاء' };
+
+/** Batch B: pages that exist only in Real API mode (no mock counterpart). */
+const REAL_ONLY_NAV_GROUPS: NavGroup[] = [
+  { title: 'الرقابة', items: [{ to: '/admin/audit-log', label: 'سجل التدقيق', icon: ScrollText }] },
+];
+
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
@@ -168,7 +192,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Navigation Links */}
       <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4 space-y-5">
-        {ADMIN_NAV_GROUPS.map((group) => (
+        {visibleAdminNavGroups().map((group) => (
           <div key={group.title}>
             {!collapsed && (
               <div className="px-3 mb-1.5 text-[11px] font-medium text-[#B5A0A8]/80">

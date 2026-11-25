@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { RealHolidaysPanel } from '@/src/components/feature/holidays/RealHolidaysPanel';
 import { Badge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
@@ -24,6 +25,7 @@ import { Switch } from '@/src/components/ui/Switch';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
 import { formatNumber } from '@/src/lib/formatters';
+import { USE_REAL_API } from '@/src/lib/http';
 import { cn } from '@/src/lib/utils';
 import type { HolidayClosureMode, OfficialHoliday } from '@/src/types/domain';
 import type { SelectOption } from '@/src/types/ui';
@@ -54,7 +56,20 @@ const SAUDI_HOLIDAY_PRESETS: Array<{
   },
 ];
 
+/** Batch B: real-API mode manages holidays through the W2 holidays API; mock mode keeps the existing screen unchanged. */
 export function AdminHolidaysPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">أيام الإجازة الرسمية</h1>
+        <RealHolidaysPanel />
+      </div>
+    );
+  }
+  return <MockAdminHolidaysPage />;
+}
+
+function MockAdminHolidaysPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 

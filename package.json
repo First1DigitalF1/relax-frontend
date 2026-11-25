@@ -23,7 +23,17 @@
     "test:booking-totals": "node scripts/test-booking-totals.mjs",
     "test:home-page": "node scripts/test-home-page.mjs",
     "test:admin-staff-real": "node scripts/test-admin-staff-real.mjs",
-    "test:customer-real": "node scripts/test-customer-real.mjs"
+    "test:customer-real": "node scripts/test-customer-real.mjs",
+    "test:admin-beta-gating": "node scripts/test-admin-beta-gating.mjs",
+    "test:admin-holidays-audit": "node scripts/test-admin-holidays-audit.mjs",
+    "test:admin-overview-calendar": "node scripts/test-admin-overview-calendar.mjs",
+    "test:admin-profile": "node scripts/test-admin-profile.mjs",
+    "test:admin-clients": "node scripts/test-admin-clients.mjs",
+    "test:coupons-real": "node scripts/test-coupons-real.mjs",
+    "test:offers-real": "node scripts/test-offers-real.mjs",
+    "test:loyalty-real": "node scripts/test-loyalty-real.mjs",
+    "test:wallet-real": "node scripts/test-wallet-real.mjs",
+    "test:giftcards-real": "node scripts/test-giftcards-real.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

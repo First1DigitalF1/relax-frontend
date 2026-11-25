@@ -17,11 +17,28 @@ import { Button } from '@/src/components/ui/Button';
 import { Dropdown } from '@/src/components/ui/Dropdown';
 import { Popover } from '@/src/components/ui/Popover';
 import { useAuth } from '@/src/hooks/useAuth';
+import { USE_REAL_API } from '@/src/lib/http';
 import { cn } from '@/src/lib/utils';
+import { isAdminPageAvailable } from '@/src/router/adminBetaPages';
 import { useNotificationStore } from '@/src/stores/notificationStore';
 import { useUiStore } from '@/src/stores/uiStore';
 
+/**
+ * Batch A follow-up: top-bar features backed only by mock data are hidden in Real API mode (demo search, demo
+ * notifications, mock blocked-time creation, links to pages that are not available in Beta). Mock mode: all shown.
+ */
+export function topBarFeatures(realApi: boolean = USE_REAL_API) {
+  return {
+    search: !realApi,
+    notifications: !realApi,
+    blockedTime: !realApi,
+    profile: isAdminPageAvailable('/admin/profile', realApi),
+    settings: isAdminPageAvailable('/admin/settings', realApi),
+  };
+}
+
 export function TopBar() {
+  const features = topBarFeatures();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen);
@@ -49,6 +66,7 @@ export function TopBar() {
           <Menu className="w-5 h-5" />
         </button>
 
+        {features.search && (
         <button
           type="button"
           onClick={() => setCommandPaletteOpen(true)}
@@ -62,6 +80,7 @@ export function TopBar() {
             Ctrl + K
           </kbd>
         </button>
+        )}
       </div>
 
       {/* End: Actions & Account */}
@@ -80,12 +99,12 @@ export function TopBar() {
               icon: <ShoppingBag className="w-4 h-4 text-[#CF3A69]" />,
               onClick: () => setNewOrderModalOpen(true),
             },
-            {
+            ...(features.blockedTime ? [{
               id: 'create-block',
               label: 'فترة غير متاحة',
               icon: <CalendarOff className="w-4 h-4 text-[#5A3F4B]" />,
               onClick: () => setBlockedTimeModalOpen(true),
-            },
+            }] : []),
           ]}
         />
 
@@ -109,6 +128,7 @@ export function TopBar() {
         </button>
 
         {/* Notifications Bell */}
+        {features.notifications && (
         <Popover
           align="end"
           trigger={
@@ -166,6 +186,7 @@ export function TopBar() {
             </div>
           )}
         </Popover>
+        )}
 
         {/* User Menu */}
         <Dropdown
@@ -182,18 +203,18 @@ export function TopBar() {
             </button>
           }
           items={[
-            {
+            ...(features.profile ? [{
               id: 'my-profile',
               label: 'ملفي الشخصي',
               icon: <User className="w-4 h-4" />,
               onClick: () => navigate('/admin/profile'),
-            },
-            {
+            }] : []),
+            ...(features.settings ? [{
               id: 'settings',
               label: 'إعدادات المتجر',
               icon: <ShoppingBag className="w-4 h-4" />,
               onClick: () => navigate('/admin/settings'),
-            },
+            }] : []),
             {
               id: 'logout',
               label: 'تسجيل الخروج',

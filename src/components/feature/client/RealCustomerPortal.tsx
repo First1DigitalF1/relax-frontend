@@ -2,6 +2,8 @@ import { LogOut, Plus } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CustomerNotificationsCard } from '@/src/components/feature/client/CustomerNotificationsCard';
 import { RealCustomerBookings } from '@/src/components/feature/client/RealCustomerBookings';
+import { CustomerLoyaltyCard } from '@/src/components/feature/loyalty/LoyaltyViews';
+import { CustomerWalletCard } from '@/src/components/feature/wallet/WalletViews';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { useAuthStore } from '@/src/stores/authStore';
@@ -28,6 +30,8 @@ export function RealCustomerPortal({ section = 'home' }: { section?: 'home' | 'b
       {section === 'home' && (
         <>
           <CustomerNotificationsCard />
+          <CustomerWalletCard />
+          <CustomerLoyaltyCard />
           <Card className="space-y-3">
             <h2 className="text-[16px] font-bold text-[#2B151F]">حجوزاتك القادمة</h2>
             <RealCustomerBookings compact />
@@ -41,6 +45,12 @@ export function RealCustomerPortal({ section = 'home' }: { section?: 'home' | 'b
           <div><span className="text-[#8E717D]">البريد: </span><span dir="ltr">{user?.email}</span></div>
           <Link to="/reset-password" className="text-[13px] text-[#CF3A69] font-bold">تغيير كلمة المرور عبر البريد</Link>
         </Card>
+      )}
+      {section === 'profile' && (
+        <>
+          <CustomerWalletCard />
+          <CustomerLoyaltyCard />
+        </>
       )}
     </div>
   );

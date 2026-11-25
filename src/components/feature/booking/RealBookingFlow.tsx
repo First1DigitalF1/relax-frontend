@@ -8,7 +8,7 @@ import { Card } from '@/src/components/ui/Card';
 import { Checkbox } from '@/src/components/ui/Checkbox';
 import { DatePicker } from '@/src/components/ui/DatePicker';
 import { ErrorState } from '@/src/components/ui/ErrorState';
-import { Textarea } from '@/src/components/ui/Input';
+import { Input, Textarea } from '@/src/components/ui/Input';
 import { Select } from '@/src/components/ui/Select';
 import { useCities } from '@/src/hooks/useCities';
 import type { Branch, City } from '@/src/types/domain';
@@ -16,7 +16,19 @@ import { usePublicServices } from '@/src/hooks/useServices';
 import { useToast } from '@/src/hooks/useToast';
 import { ApiError } from '@/src/lib/http';
 import { formatPrice } from '@/src/lib/pricing';
-import { availabilityApi, customerBookingsApi, type CustomerBooking } from '@/src/lib/realApi';
+import {
+  availabilityApi,
+  COUPON_CODE_PATTERN,
+  customerBookingsApi,
+  normalizeCouponCode,
+  offersApi,
+  type BookingQuote,
+  type BookingRequest,
+  type CustomerBooking,
+} from '@/src/lib/realApi';
+import { couponRejectionMessage } from './couponMessages';
+import { offerConditions } from '@/src/components/feature/offers/offerText';
+import type { PublicOffer } from '@/src/lib/realApi';
 import { cn } from '@/src/lib/utils';
 import { useAuthStore } from '@/src/stores/authStore';
 import { useCartStore } from '@/src/stores/cartStore';
@@ -46,6 +58,46 @@ export function bookingLocations<C extends CityLike, B extends BranchLike>(data:
   return { cityOptions, selectedCityId, branches: bookableBranches.filter((b) => b.cityId === selectedCityId) };
 }
 
+/**
+ * F3/F4: the server's price preview (every amount comes from POST /bookings/quote): the applied coupon, the automatic
+ * offer the server applied, or no discount at all.
+ */
+export function CouponQuoteSummary({ pricing, code }: { pricing: BookingQuote['pricing']; code: string }) {
+  const title = pricing.discountSource === 'COUPON'
+    ? <>تم تطبيق رمز الخصم <span dir="ltr">{pricing.couponCode ?? code}</span></>
+    : pricing.discountSource === 'AUTOMATIC' ? <>تم تطبيق العرض تلقائياً</> : <>السعر النهائي</>;
+  return (
+    <div className="rounded-[10px] bg-[#FFF9FA] border border-[#F3E8EC] p-3 text-[13px] space-y-1" aria-label="السعر النهائي">
+      <p className="font-bold text-[#1F7A4D]">{title}</p>
+      <p>الخدمات والإضافات: {formatPrice(pricing.discountableAmount)}</p>
+      {pricing.discountAmount > 0 && <p>الخصم: −{formatPrice(pricing.discountAmount)}</p>}
+      <p>رسوم التوصيل: {formatPrice(pricing.deliveryFee)}</p>
+      <p className="font-bold text-[#2B151F]">الإجمالي: {formatPrice(pricing.totalPayable)} (شامل الضريبة {formatPrice(pricing.vatAmount)})</p>
+    </div>
+  );
+}
+
+/** F4: automatic offers valid today (public GET /offers), with their conditions. The server applies them. */
+export function CurrentOffers({ offers }: { offers: PublicOffer[] }) {
+  if (offers.length === 0) return null;
+  return (
+    <Card className="space-y-2" aria-label="العروض الحالية">
+      <h2 className="text-[16px] font-bold text-[#2B151F]">العروض الحالية</h2>
+      <ul className="space-y-2">
+        {offers.map((o, i) => (
+          <li key={i} className="text-[13px] text-[#5A3F4B]">
+            <span className="font-bold text-[#CF3A69]">{o.nameAr}</span>: {offerConditions(o).join('، ')}
+            {o.endDate ? <> · حتى <span dir="ltr">{o.endDate}</span></> : null}
+          </li>
+        ))}
+      </ul>
+      <p className="text-[12px] text-[#8E717D]">
+        يُطبّق العرض تلقائياً عند الحجز دون رمز. لكل حجز خصم واحد: يُطبّق الأكبر بين العرض ورمز الخصم، ولا يُجمعان.
+      </p>
+    </Card>
+  );
+}
+
 export function RealBookingFlow() {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -67,6 +119,10 @@ export function RealBookingFlow() {
   const [startTime, setStartTime] = useState('');
   const [notes, setNotes] = useState('');
   const [booked, setBooked] = useState<CustomerBooking | null>(null);
+  // F3: coupon. `couponInput` is what is typed; `couponCode` is the applied (normalized) code sent to the server.
+  const [couponInput, setCouponInput] = useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [couponFormatError, setCouponFormatError] = useState('');
 
   const services = servicesQuery.data ?? [];
   const service = services.find((s) => s.id === serviceId);
@@ -83,10 +139,37 @@ export function RealBookingFlow() {
     retry: false,
   });
 
+  const request: BookingRequest = {
+    serviceId, branchId, date, startTime,
+    ...(validAddonIds.length ? { addonIds: [...validAddonIds].sort() } : {}),
+    ...(couponCode ? { couponCode } : {}),
+  };
+  // F3: server price preview, only while a coupon is applied (the no-coupon flow is unchanged). The key holds every
+  // detail that affects the price, so changing the service, add-ons, branch, date, time or code asks again.
+  const offers = useQuery({ queryKey: ['public-offers'], queryFn: offersApi.list, retry: false });
+  const hasOffers = (offers.data ?? []).length > 0;
+  const quote = useQuery({
+    queryKey: ['booking-quote', request],
+    queryFn: () => customerBookingsApi.quote(request),
+    // F4: also when offers exist, so the automatically discounted server price is shown before booking.
+    enabled: signedIn && Boolean((couponCode || hasOffers) && serviceId && branchId && date && startTime),
+    retry: false,
+    staleTime: 0,
+  });
+  const applyCoupon = () => {
+    const code = normalizeCouponCode(couponInput);
+    if (!COUPON_CODE_PATTERN.test(code)) {
+      setCouponFormatError('رمز الخصم يتكون من 3 إلى 32 حرفاً إنجليزياً أو رقماً.');
+      return;
+    }
+    setCouponFormatError('');
+    setCouponInput(code);
+    setCouponCode(code);
+  };
+  const removeCoupon = () => { setCouponCode(''); setCouponInput(''); setCouponFormatError(''); };
+
   const create = useMutation({
-    mutationFn: () => customerBookingsApi.create({
-      serviceId, branchId, date, startTime, ...(validAddonIds.length ? { addonIds: validAddonIds } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}),
-    }),
+    mutationFn: () => customerBookingsApi.create({ ...request, ...(notes.trim() ? { notes: notes.trim() } : {}) }),
     onSuccess: async (b) => {
       setBooked(b);
       toast.success('تم استلام حجزك');
@@ -98,6 +181,13 @@ export function RealBookingFlow() {
         toast.error('هذا الموعد لم يعد متاحاً', 'اختاري موعداً آخر من القائمة المحدّثة');
         setStartTime('');
         await queryClient.invalidateQueries({ queryKey: ['availability'] });
+        return;
+      }
+      const couponMessage = couponRejectionMessage(e);
+      if (couponMessage) {
+        // e.g. the last use was taken after the preview: show the reason and refresh the preview.
+        toast.error('تعذر تطبيق رمز الخصم', couponMessage);
+        await queryClient.invalidateQueries({ queryKey: ['booking-quote'] });
         return;
       }
       toast.error('تعذر إتمام الحجز', errorText(e));
@@ -112,6 +202,12 @@ export function RealBookingFlow() {
           <h1 className="text-[22px] font-bold text-[#2B151F]">تم استلام حجزك</h1>
           <p className="text-[14px] text-[#5A3F4B]">{booked.serviceNameAr} · <span dir="ltr">{booked.date} {booked.startTime}</span></p>
           <p className="text-[14px] text-[#5A3F4B]">{cityName(branchById(booked.branchId)?.cityId)} · {branchById(booked.branchId)?.nameAr ?? ''}</p>
+          {booked.pricing.discountAmount > 0 && (
+            <p className="text-[14px] text-[#2B151F]">
+              {booked.pricing.discountSource === 'AUTOMATIC' ? 'خصم العرض' : 'الخصم'}
+              {booked.pricing.couponCode ? <> (<span dir="ltr">{booked.pricing.couponCode}</span>)</> : null}: <strong>−{formatPrice(booked.pricing.discountAmount)}</strong>
+            </p>
+          )}
           <p className="text-[14px] text-[#2B151F]">الإجمالي: <strong>{formatPrice(booked.pricing.totalPayable)}</strong> (شامل التوصيل والضريبة)</p>
           <p className="text-[13px] text-[#8E717D]">الحجز بانتظار التأكيد. يمكنك تسجيل طلب الدفع النقدي من صفحة حجوزاتي.</p>
           <div className="flex gap-2 justify-center">
@@ -124,11 +220,15 @@ export function RealBookingFlow() {
   }
 
   const catalogEstimate = service ? service.price + service.addons.filter((a) => validAddonIds.includes(a.id)).reduce((s, a) => s + a.price, 0) : 0;
-  const canSubmit = signedIn && Boolean(serviceId && branchId && date && startTime) && !create.isPending;
+  // With a coupon applied, booking waits for a successful server preview (a refused coupon must be fixed or removed).
+  const couponReady = !couponCode || quote.isSuccess;
+  const canSubmit = signedIn && Boolean(serviceId && branchId && date && startTime) && couponReady && !create.isPending;
+  const couponError = couponFormatError || (quote.isError ? couponRejectionMessage(quote.error) ?? errorText(quote.error) : '');
 
   return (
     <div className="max-w-[880px] mx-auto px-4 py-10 space-y-6">
       <h1 className="text-[26px] font-bold text-[#2B151F]">احجزي جلستك</h1>
+      <CurrentOffers offers={offers.data ?? []} />
       {!signedIn && (
         <AlertBanner variant="info" title="سجّلي الدخول لإتمام الحجز">
           يمكنك استعراض المواعيد الآن. <Link to="/client/login?next=/booking" className="font-bold underline">تسجيل الدخول</Link> أو{' '}
@@ -189,6 +289,22 @@ export function RealBookingFlow() {
 
       <Card className="space-y-3">
         <Textarea label="ملاحظات للحجز" optional maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <div className="space-y-2">
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <Input label="رمز الخصم" optional dir="ltr" value={couponInput} maxLength={32} disabled={!signedIn || Boolean(couponCode)}
+                placeholder={signedIn ? 'مثال: WELCOME10' : 'سجّلي الدخول لاستخدام رمز الخصم'}
+                onChange={(e) => { setCouponInput(e.target.value); setCouponFormatError(''); }} />
+            </div>
+            {couponCode
+              ? <Button variant="secondary" onClick={removeCoupon}>إزالة</Button>
+              : <Button variant="secondary" disabled={!signedIn || !couponInput.trim()} onClick={applyCoupon}>تطبيق</Button>}
+          </div>
+          {couponError && <p role="alert" className="text-[13px] text-[#B4232C]">{couponError}</p>}
+          {couponCode && !startTime && !couponError && <p className="text-[13px] text-[#8E717D]">اختاري الموعد لعرض السعر بعد الخصم.</p>}
+          {quote.isFetching && <p className="text-[13px] text-[#8E717D]">جارٍ حساب السعر…</p>}
+          {quote.isSuccess && !quote.isFetching && <CouponQuoteSummary pricing={quote.data.pricing} code={couponCode} />}
+        </div>
         {service && (
           <p className="text-[13px] text-[#5A3F4B]">
             سعر الخدمة والإضافات حسب الكتالوج: <strong>{formatPrice(catalogEstimate)}</strong>. يُحسب الإجمالي النهائي (رسوم التوصيل والضريبة) على الخادم عند تأكيد الحجز.

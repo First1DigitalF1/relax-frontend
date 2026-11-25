@@ -12,6 +12,8 @@ import { useBookings } from '@/src/hooks/useBookings';
 import { useStaff } from '@/src/hooks/useStaff';
 import { api } from '@/src/lib/api';
 import { formatTime12h } from '@/src/lib/formatters';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealCalendarPanel } from '@/src/components/feature/calendar/RealCalendarPanel';
 import { cn } from '@/src/lib/utils';
 
 const CALENDAR_HOURS = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
@@ -25,7 +27,20 @@ const WEEK_DAYS = [
   { date: '2026-11-20', label: 'الجمعة 20' },
 ];
 
+/** Batch C: real-API mode shows real data only; mock mode keeps the existing screen unchanged. */
 export function AdminCalendarPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">التقويم</h1>
+        <RealCalendarPanel />
+      </div>
+    );
+  }
+  return <MockAdminCalendarPage />;
+}
+
+function MockAdminCalendarPage() {
   const [view, setView] = useState<'DAY' | 'WEEK' | 'MONTH'>('DAY');
   const [activeDate, setActiveDate] = useState('2026-11-16');
   const [selectedStaffId, setSelectedStaffId] = useState<string>('ALL');

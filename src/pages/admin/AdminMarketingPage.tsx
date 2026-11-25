@@ -28,6 +28,11 @@ import { Tabs } from '@/src/components/ui/Tabs';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
 import { formatCurrency, formatNumber } from '@/src/lib/formatters';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealCouponsPanel } from '@/src/components/feature/coupons/RealCouponsPanel';
+import { RealAutomaticDiscountsPanel } from '@/src/components/feature/offers/RealAutomaticDiscountsPanel';
+import { LoyaltySettingsCard } from '@/src/components/feature/loyalty/LoyaltyViews';
+import { RealGiftCardsPanel } from '@/src/components/feature/giftcards/RealGiftCardsPanel';
 
 function parseHexRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '').trim();
@@ -83,7 +88,41 @@ function getWcagGrade(ratio: number): {
   return { label: 'تباين ضعيف', variant: 'danger', passesAA: false };
 }
 
+/**
+ * F3/F4: in real-API mode only coupons (GET/POST/PATCH /coupons) and automatic offers (/automatic-discounts) are real;
+ * loyalty and the other marketing tools are not shown. Mock mode keeps the existing screen unchanged.
+ */
 export function AdminMarketingPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <div>
+          <h1 className="text-[28px] font-bold text-[#2B151F]">الكوبونات والعروض والولاء</h1>
+          <p className="text-[13px] text-[#8E717D] mt-0.5">استبدال النقاط والمحفظة وباقي أدوات التسويق غير متاحة في نسخة Beta حاليًا.</p>
+        </div>
+        <section className="space-y-3">
+          <h2 className="text-[18px] font-bold text-[#2B151F]">العروض التلقائية</h2>
+          <RealAutomaticDiscountsPanel />
+        </section>
+        <section className="space-y-3">
+          <h2 className="text-[18px] font-bold text-[#2B151F]">رموز الخصم (الكوبونات)</h2>
+          <RealCouponsPanel />
+        </section>
+        <section className="space-y-3">
+          <h2 className="text-[18px] font-bold text-[#2B151F]">نقاط الولاء</h2>
+          <LoyaltySettingsCard />
+        </section>
+        <section className="space-y-3">
+          <h2 className="text-[18px] font-bold text-[#2B151F]">بطاقات الهدايا</h2>
+          <RealGiftCardsPanel />
+        </section>
+      </div>
+    );
+  }
+  return <MockAdminMarketingPage />;
+}
+
+function MockAdminMarketingPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('promotions');

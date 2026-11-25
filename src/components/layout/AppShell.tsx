@@ -3,7 +3,7 @@ import { BlockedTimeModal } from '@/src/components/feature/calendar/BlockedTimeM
 import { NewOrderModal } from '@/src/components/feature/orders/NewOrderModal';
 import { MobileNav } from '@/src/components/layout/MobileNav';
 import { Sidebar } from '@/src/components/layout/Sidebar';
-import { TopBar } from '@/src/components/layout/TopBar';
+import { TopBar, topBarFeatures } from '@/src/components/layout/TopBar';
 import { CommandPalette } from '@/src/components/ui/CommandPalette';
 import { useCommandPalette } from '@/src/hooks/useCommandPalette';
 import { useUiStore } from '@/src/stores/uiStore';
@@ -30,7 +30,8 @@ export function AppShell() {
         </main>
       </div>
 
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      {/* Real API mode: the palette searches mock data only, so it (and its Ctrl+K shortcut) is not rendered. */}
+      {topBarFeatures().search && <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />}
       <NewOrderModal open={newOrderModalOpen} onClose={() => setNewOrderModalOpen(false)} />
       <BlockedTimeModal open={blockedTimeModalOpen} onClose={() => setBlockedTimeModalOpen(false)} />
     </div>

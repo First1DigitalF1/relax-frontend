@@ -6,11 +6,26 @@ import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { Input } from '@/src/components/ui/Input';
+import { RealAdminProfile } from '@/src/components/feature/profile/RealAdminProfile';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
+import { USE_REAL_API } from '@/src/lib/http';
 
+/** Batch D: real-API mode shows the signed-in account and a real password change; mock mode keeps the existing screen. */
 export function AdminProfilePage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">الملف الشخصي</h1>
+        <RealAdminProfile />
+      </div>
+    );
+  }
+  return <MockAdminProfilePage />;
+}
+
+function MockAdminProfilePage() {
   const { user, updateProfile, quickSignInAs } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();

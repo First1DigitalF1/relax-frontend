@@ -21,6 +21,11 @@ import {
   PAYMENT_STATUS_AR,
   customerBookingsApi,
   customerPaymentsApi,
+  isInternalPaymentMethod,
+  loyaltyApi,
+  MIN_REDEEM_POINTS,
+  POINT_VALUE_SAR_LABEL,
+  walletApi,
   type CustomerBooking,
   type RealPaymentMethod,
 } from '@/src/lib/realApi';
@@ -128,30 +133,73 @@ function BookingDetails({ booking, onClose }: { booking: CustomerBooking | null;
   );
 }
 
+/** F6: whole points, at least the approved minimum (the server checks again and computes the SAR value). */
+export function pointsInputError(value: string): string | null {
+  const v = value.trim();
+  if (!/^\d+$/.test(v)) return 'أدخلي عدداً صحيحاً من النقاط.';
+  if (Number(v) < MIN_REDEEM_POINTS) return `الحد الأدنى للدفع بالنقاط ${MIN_REDEEM_POINTS} نقطة.`;
+  return null;
+}
+
+/**
+ * The request body for POST /me/bookings/:id/payments. LOYALTY_POINTS sends whole points only: no SAR amount is
+ * computed or sent by the client (the server converts points and is authoritative for every amount).
+ */
+export function paymentRequestBody(method: RealPaymentMethod, amount: string, points: string, reference: string) {
+  if (method === 'LOYALTY_POINTS') return { method, points: Number(points.trim()) } as const;
+  return { method, amount: Number(amount), ...(method === 'BANK_TRANSFER' ? { reference: reference.trim() } : {}) } as const;
+}
+
+/**
+ * Methods the customer can choose. Beta: cash is the only manual method (approved decision); F6 adds the wallet and
+ * points. A pending cash record blocks another manual one, but wallet/points stay available (same rule as the server).
+ */
+export function availablePaymentMethods(hasPendingManual: boolean): RealPaymentMethod[] {
+  return hasPendingManual ? ['WALLET', 'LOYALTY_POINTS'] : ['CASH', 'WALLET', 'LOYALTY_POINTS'];
+}
+
 export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ['customer-payments', booking.id], queryFn: () => customerPaymentsApi.list(booking.id) });
-  const outstanding = Math.max(0, Math.round((booking.pricing.totalPayable - booking.paidAmount) * 100) / 100);
-  // Beta: cash only (approved decision). Bank-transfer records still display in the history below.
-  const [method, setMethod] = useState<RealPaymentMethod>('CASH');
+  const pendingTotal = (query.data ?? []).filter((p) => p.status === 'PENDING').reduce((s, p) => s + p.amount, 0);
+  // Display only (the server re-checks every amount): total - confirmed (booking.paidAmount) - pending.
+  const outstanding = Math.max(0, Math.round((booking.pricing.totalPayable - booking.paidAmount - pendingTotal) * 100) / 100);
+  const hasPending = pendingTotal > 0;
+  // Beta: cash is the only manual method (approved decision); F6 adds the wallet and loyalty points. A pending cash
+  // record blocks another manual one, but wallet/points payments are still allowed (the server applies the same rule).
+  const methods = availablePaymentMethods(hasPending);
+  const [chosen, setMethod] = useState<RealPaymentMethod>('CASH');
+  const method = methods.includes(chosen) ? chosen : methods[0]!;
   const [amount, setAmount] = useState(String(outstanding));
+  const [points, setPoints] = useState('');
   const [reference, setReference] = useState('');
+  const wallet = useQuery({ queryKey: ['my-wallet'], queryFn: walletApi.mine, enabled: method === 'WALLET' });
+  const loyalty = useQuery({ queryKey: ['my-loyalty'], queryFn: loyaltyApi.mine, enabled: method === 'LOYALTY_POINTS' });
   const submit = useMutation({
-    mutationFn: () => customerPaymentsApi.submit(booking.id, {
-      method, amount: Number(amount), ...(method === 'BANK_TRANSFER' ? { reference: reference.trim() } : {}),
-    }),
-    onSuccess: async () => {
-      toast.success('تم إرسال الدفعة للمراجعة');
+    mutationFn: () => customerPaymentsApi.submit(booking.id, paymentRequestBody(method, amount, points, reference)),
+    onSuccess: async (p) => {
+      if (isInternalPaymentMethod(p.method)) {
+        toast.success('تم الدفع وتأكيده فوراً', `${PAYMENT_METHOD_AR[p.method]}: ${formatPrice(p.amount)}`);
+      } else {
+        toast.success('تم إرسال الدفعة للمراجعة');
+      }
       setReference('');
-      await queryClient.invalidateQueries({ queryKey: ['customer-payments', booking.id] });
+      setPoints('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['customer-payments', booking.id] }),
+        queryClient.invalidateQueries({ queryKey: ['customer-bookings'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-wallet'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-loyalty'] }),
+      ]);
     },
-    onError: (e) => toast.error('تعذر إرسال الدفعة', errorText(e)),
+    onError: (e) => toast.error('تعذر إتمام الدفع', errorText(e)),
   });
-  const hasPending = (query.data ?? []).some((p) => p.status === 'PENDING');
-  const canPay = PAYABLE_STATUSES.includes(booking.status) && booking.paymentStatus !== 'PAID' && outstanding > 0 && !hasPending;
+  const canPay = PAYABLE_STATUSES.includes(booking.status) && booking.paymentStatus !== 'PAID' && outstanding > 0;
   const amountValid = MONEY.test(amount.trim()) && Number(amount) > 0;
-  const refValid = method === 'CASH' || reference.trim().length >= 4;
+  const refValid = method !== 'BANK_TRANSFER' || reference.trim().length >= 4;
+  const pointsError = points ? pointsInputError(points) : null;
+  const inputValid = method === 'LOYALTY_POINTS' ? points !== '' && !pointsError : amountValid && refValid;
 
   return (
     <div className="space-y-3">
@@ -165,24 +213,50 @@ export function CustomerPayments({ booking }: { booking: CustomerBooking }) {
                 <span>{PAYMENT_METHOD_AR[p.method]}</span>
                 {p.reference && <span dir="ltr">{p.reference}</span>}
                 <Badge variant={PAYMENT_STATUS_AR[p.status].variant}>{PAYMENT_STATUS_AR[p.status].label}</Badge>
+                {isInternalPaymentMethod(p.method) && p.status === 'CONFIRMED' && <span className="text-[#1F7A4D]">تأكيد فوري</span>}
                 {p.rejectionReason && <span className="text-[#991B1B]">السبب: {p.rejectionReason}</span>}
               </div>
             ))}
-      {hasPending && <p className="text-[#5A3F4B]">دفعتك بانتظار مراجعة الإدارة.</p>}
+      {hasPending && <p className="text-[#5A3F4B]">دفعتك النقدية بانتظار مراجعة الإدارة. يمكنك دفع الباقي من المحفظة أو بالنقاط.</p>}
       {canPay && (
         <Card padding="compact" className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
             <Select label="طريقة الدفع" value={method} onChange={(v) => setMethod(v as RealPaymentMethod)}
-              options={[{ value: 'CASH', label: PAYMENT_METHOD_AR.CASH }]} />
-            <Input label="المبلغ (ر.س)" variant="number" value={amount} hint={`المتبقي: ${formatPrice(outstanding)}`}
-              error={amount && !amountValid ? 'أدخلي مبلغاً صحيحاً بحد أقصى منزلتين عشريتين' : undefined} onChange={(e) => setAmount(e.target.value)} />
+              options={methods.map((m) => ({ value: m, label: PAYMENT_METHOD_AR[m] }))} />
+            {method === 'LOYALTY_POINTS' ? (
+              <Input label="عدد النقاط" variant="number" inputMode="numeric" value={points}
+                hint={`المتبقي: ${formatPrice(outstanding)}`} error={pointsError ?? undefined} onChange={(e) => setPoints(e.target.value)} />
+            ) : (
+              <Input label="المبلغ (ر.س)" variant="number" value={amount} hint={`المتبقي: ${formatPrice(outstanding)}`}
+                error={amount && !amountValid ? 'أدخلي مبلغاً صحيحاً بحد أقصى منزلتين عشريتين' : undefined} onChange={(e) => setAmount(e.target.value)} />
+            )}
           </div>
           {method === 'BANK_TRANSFER' && (
             <Input label="رقم مرجع التحويل" value={reference} maxLength={100} onChange={(e) => setReference(e.target.value)}
               error={reference && !refValid ? '4 أحرف على الأقل' : undefined} />
           )}
-          <p className="text-[12px] text-[#8E717D]">{method === 'CASH' ? 'ادفعي نقداً للأخصائية وقت الجلسة؛ تؤكد الإدارة الاستلام.' : 'بعد التحويل أدخلي رقم المرجع؛ تؤكد الإدارة الاستلام.'}</p>
-          <Button variant="primary" size="sm" disabled={!amountValid || !refValid} loading={submit.isPending} onClick={() => submit.mutate()}>إرسال الدفعة</Button>
+          {method === 'WALLET' && (
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#5A3F4B]">
+              <span>رصيد المحفظة: {wallet.data ? <strong>{formatPrice(wallet.data.balance)}</strong> : wallet.isError ? 'تعذر التحميل' : '…'}</span>
+              {wallet.data && wallet.data.balance > 0 && (
+                <Button variant="link" size="sm" onClick={() => setAmount(String(Math.min(wallet.data!.balance, outstanding)))}>استخدام الرصيد المتاح</Button>
+              )}
+            </div>
+          )}
+          {method === 'LOYALTY_POINTS' && (
+            <p className="text-[12px] text-[#5A3F4B]">
+              رصيد النقاط: {loyalty.data ? <strong>{loyalty.data.balance}</strong> : loyalty.isError ? 'تعذر التحميل' : '…'} نقطة.
+              قيمة النقطة {POINT_VALUE_SAR_LABEL} ر.س، والحد الأدنى {MIN_REDEEM_POINTS} نقطة. يحسب النظام قيمة النقاط بالريال عند الدفع.
+            </p>
+          )}
+          <p className="text-[12px] text-[#8E717D]">
+            {method === 'CASH' ? 'ادفعي نقداً للأخصائية وقت الجلسة؛ تؤكد الإدارة الاستلام.'
+              : method === 'BANK_TRANSFER' ? 'بعد التحويل أدخلي رقم المرجع؛ تؤكد الإدارة الاستلام.'
+                : 'تُخصم من رصيدك وتُؤكَّد الدفعة فوراً دون مراجعة الإدارة. يمكن الدمج مع طرق دفع أخرى.'}
+          </p>
+          <Button variant="primary" size="sm" disabled={!inputValid} loading={submit.isPending} onClick={() => submit.mutate()}>
+            {isInternalPaymentMethod(method) ? 'ادفعي الآن' : 'إرسال الدفعة'}
+          </Button>
         </Card>
       )}
     </div>

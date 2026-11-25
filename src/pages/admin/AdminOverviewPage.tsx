@@ -17,13 +17,28 @@ import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
 import { BOOKING_STATUS_META, ORDER_SOURCE_LABELS } from '@/src/lib/constants';
 import { formatCurrency, formatCurrencySAR, formatTime12h } from '@/src/lib/formatters';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealOverviewPanel } from '@/src/components/feature/dashboard/RealOverviewPanel';
 import { cn } from '@/src/lib/utils';
 import { useUiStore } from '@/src/stores/uiStore';
 import { useQueryClient } from '@tanstack/react-query';
 
 const HOURS = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
 
+/** Batch C: real-API mode shows real data only; mock mode keeps the existing screen unchanged. */
 export function AdminOverviewPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">نظرة عامة على اليوم</h1>
+        <RealOverviewPanel />
+      </div>
+    );
+  }
+  return <MockAdminOverviewPage />;
+}
+
+function MockAdminOverviewPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const queryClient = useQueryClient();

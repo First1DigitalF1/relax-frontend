@@ -36,6 +36,8 @@ import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
 import { CLIENT_SEGMENT_META, getClientSegment, type ConcreteClientSegment } from '@/src/lib/constants';
 import { formatCurrency, formatNumber } from '@/src/lib/formatters';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealClientsPanel } from '@/src/components/feature/clients/RealClientsPanel';
 import { cn, exportToCsv } from '@/src/lib/utils';
 import { useUiStore } from '@/src/stores/uiStore';
 import type { ClientSegmentId } from '@/src/types/api';
@@ -147,7 +149,20 @@ function parseClientsCsv(rawText: string): ParsedImportRow[] {
   return rows;
 }
 
+/** Batch E: real-API mode shows the real customer directory; mock mode keeps the existing screen unchanged. */
 export function AdminClientsPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <h1 className="text-[28px] font-bold text-[#2B151F]">العميلات</h1>
+        <RealClientsPanel />
+      </div>
+    );
+  }
+  return <MockAdminClientsPage />;
+}
+
+function MockAdminClientsPage() {
   const toast = useToast();
   const setNewOrderModalOpen = useUiStore((s) => s.setNewOrderModalOpen);
 

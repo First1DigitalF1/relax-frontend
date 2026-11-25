@@ -23,6 +23,7 @@ import {
   PAYMENT_METHOD_AR,
   PAYMENT_STATUS_AR,
   bookingsApi,
+  isInternalPaymentMethod,
   paymentsApi,
   staffApi,
   type RealBooking,
@@ -310,7 +311,9 @@ export function PaymentRow({ payment, showBooking = false }: { payment: RealPaym
       <span className="text-[#8E717D]">{fmtDateTime(payment.submittedAt)}</span>
       <Badge variant={PAYMENT_STATUS_AR[payment.status].variant}>{PAYMENT_STATUS_AR[payment.status].label}</Badge>
       {payment.rejectionReason && <span className="text-[#991B1B]">{payment.rejectionReason}</span>}
-      {payment.status === 'PENDING' && (
+      {/* F6: wallet / points payments are confirmed by the server at once and are never reviewed here. */}
+      {isInternalPaymentMethod(payment.method) && <span className="text-[#1F7A4D]">تأكيد تلقائي من الرصيد</span>}
+      {payment.status === 'PENDING' && !isInternalPaymentMethod(payment.method) && (
         <span className="ms-auto flex items-center gap-2">
           {/* Batch 3a: payments of cancelled / no-show bookings cannot be confirmed (the backend refuses them too). */}
           {payment.bookingStatus === 'CANCELLED' || payment.bookingStatus === 'NO_SHOW'

@@ -1,6 +1,9 @@
 import { lazy } from 'react';
-import type { RouteObject } from 'react-router-dom';
+import { Navigate, type RouteObject } from 'react-router-dom';
 import { AppShell } from '@/src/components/layout/AppShell';
+import { USE_REAL_API } from '@/src/lib/http';
+import { AdminBetaUnavailablePage } from '@/src/pages/admin/AdminBetaUnavailablePage';
+import { isAdminPageAvailable, REAL_MODE_ADMIN_HOME } from '@/src/router/adminBetaPages';
 import { RoleGuard } from '@/src/router/guards';
 
 const AdminLoginPage = lazy(() =>
@@ -119,9 +122,25 @@ const AdminCommissionsPage = lazy(() =>
 const AdminAiStudioPage = lazy(() =>
   import('@/src/pages/admin/AdminAiStudioPage').then((m) => ({ default: m.AdminAiStudioPage }))
 );
+const AdminAuditLogPage = lazy(() =>
+  import('@/src/pages/admin/AdminAuditLogPage').then((m) => ({ default: m.AdminAuditLogPage }))
+);
 const AdminProfilePage = lazy(() =>
   import('@/src/pages/admin/AdminProfilePage').then((m) => ({ default: m.AdminProfilePage }))
 );
+
+/**
+ * Batch A: in Real API mode, admin pages that still read mock data render "not available in Beta" instead, and the
+ * mock-only overview (index) redirects to the real bookings page. Mock mode gets every route unchanged.
+ */
+export function gateAdminChildRoutes(children: RouteObject[], realApi: boolean = USE_REAL_API): RouteObject[] {
+  return children.map((route) => {
+    const fullPath = route.index ? '/admin' : `/admin/${route.path}`;
+    if (isAdminPageAvailable(fullPath, realApi)) return route;
+    if (route.index) return { index: true, element: <Navigate to={REAL_MODE_ADMIN_HOME} replace /> };
+    return { path: route.path, element: <AdminBetaUnavailablePage /> };
+  });
+}
 
 export const adminRoutes: RouteObject[] = [
   {
@@ -135,7 +154,7 @@ export const adminRoutes: RouteObject[] = [
         <AppShell />
       </RoleGuard>
     ),
-    children: [
+    children: gateAdminChildRoutes([
       { index: true, element: <AdminOverviewPage /> },
       { path: 'onboarding', element: <AdminOnboardingPage /> },
       { path: 'inbox', element: <AdminInboxPage /> },
@@ -174,6 +193,8 @@ export const adminRoutes: RouteObject[] = [
       { path: 'roles', element: <AdminRolesPage /> },
       { path: 'settings', element: <AdminSettingsPage /> },
       { path: 'profile', element: <AdminProfilePage /> },
-    ],
+      // Batch B: the audit log reads the real API only, so the route exists only in real mode (mock mode unchanged).
+      ...(USE_REAL_API ? [{ path: 'audit-log', element: <AdminAuditLogPage /> }] : []),
+    ]),
   },
 ];
