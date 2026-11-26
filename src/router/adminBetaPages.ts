@@ -19,6 +19,7 @@ export const REAL_API_ADMIN_PATHS: readonly string[] = [
   '/admin/marketing', // F3: coupons only (other marketing tools not shown in real mode)
   '/admin/reviews', // W2-F2: review moderation
   '/admin/commissions', // W2-F3: staff commissions ledger and payouts
+  '/admin/roles', // W2-F4: admin roles, permissions and role assignments
 ];
 
 /** Target of the "not available in Beta" link; same page the admin login opens in real mode. */

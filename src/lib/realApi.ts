@@ -815,3 +815,77 @@ export const commissionsApi = {
   // Staff
   mine: (f: { from?: string; to?: string }) => http<MyCommission[]>('GET', `/me/commissions${qs({ from: f.from, to: f.to })}`),
 };
+
+// ───────────── W2-F4: RBAC (admin roles) ─────────────
+
+export type RbacRoleKey = 'SYSTEM_ADMIN' | 'MANAGEMENT' | 'CUSTOMER_SERVICE' | 'ACCOUNTANT' | 'SUPERVISOR' | 'BRANCH_MANAGER';
+
+export interface RbacRole {
+  id: string;
+  key: string;
+  nameAr: string;
+  system: boolean;
+  permissions: string[];
+}
+
+export interface RbacPermissionGroup {
+  resource: string;
+  permissions: { key: string; descriptionAr: string }[];
+}
+
+export interface RoleAssignment {
+  id: string;
+  userId: string;
+  roleId: string;
+  roleKey: string;
+  roleNameAr: string;
+  branchId: string | null;
+  branchNameAr: string | null;
+  assignedByUserId: string | null;
+  createdAt: string;
+}
+
+export interface UserRoles {
+  userId: string;
+  /** No assignment: a full administrator (as before RBAC). */
+  legacyFullAccess: boolean;
+  assignments: RoleAssignment[];
+}
+
+/** Same rules as the server: BRANCH_MANAGER needs a branch; SYSTEM_ADMIN cannot have one. */
+export function roleBranchRule(roleKey: string): 'required' | 'optional' | 'forbidden' {
+  if (roleKey === 'BRANCH_MANAGER') return 'required';
+  if (roleKey === 'SYSTEM_ADMIN') return 'forbidden';
+  return 'optional';
+}
+
+/** An ADMIN account (GET /users?role=ADMIN); no secrets. */
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string | null;
+  role: 'ADMIN';
+  active: boolean;
+  createdAt: string;
+}
+
+/** The caller's own access (GET /me/permissions). Full administrator: permissions ["*"]. */
+export interface MyPermissions {
+  userId: string;
+  role: string;
+  roles: string[];
+  permissions: string[];
+}
+
+export const rbacApi = {
+  adminUsers: (f: { q?: string; page?: number; limit?: number } = {}) =>
+    http<AdminUser[]>('GET', `/users${qs({ role: 'ADMIN', q: f.q, page: f.page ? String(f.page) : undefined, limit: f.limit ? String(f.limit) : undefined })}`),
+  myPermissions: () => http<MyPermissions>('GET', '/me/permissions'),
+  roles: () => http<RbacRole[]>('GET', '/roles'),
+  permissions: () => http<RbacPermissionGroup[]>('GET', '/permissions'),
+  userRoles: (userId: string) => http<UserRoles>('GET', `/users/${id(userId)}/roles`),
+  assign: (userId: string, body: { roleId: string; branchId?: string | null }) => http<RoleAssignment>('POST', `/users/${id(userId)}/roles`, body),
+  updateBranch: (userId: string, assignmentId: string, branchId: string | null) =>
+    http<RoleAssignment>('PATCH', `/users/${id(userId)}/roles/${id(assignmentId)}`, { branchId }),
+  remove: (userId: string, assignmentId: string) => http<UserRoles>('DELETE', `/users/${id(userId)}/roles/${id(assignmentId)}`),
+};

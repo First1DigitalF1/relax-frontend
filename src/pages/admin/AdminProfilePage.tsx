@@ -7,6 +7,7 @@ import { Card } from '@/src/components/ui/Card';
 import { ConfirmDialog } from '@/src/components/ui/ConfirmDialog';
 import { Input } from '@/src/components/ui/Input';
 import { RealAdminProfile } from '@/src/components/feature/profile/RealAdminProfile';
+import { MyAccessCard } from '@/src/components/feature/rbac/MyAccessCard';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
@@ -19,6 +20,9 @@ export function AdminProfilePage() {
       <div className="space-y-6 pb-20">
         <h1 className="text-[28px] font-bold text-[#2B151F]">الملف الشخصي</h1>
         <RealAdminProfile />
+        <div className="max-w-3xl">
+          <MyAccessCard />
+        </div>
       </div>
     );
   }

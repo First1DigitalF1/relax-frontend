@@ -8,6 +8,8 @@ import { Checkbox } from '@/src/components/ui/Checkbox';
 import { Skeleton } from '@/src/components/ui/Skeleton';
 import { useToast } from '@/src/hooks/useToast';
 import { api } from '@/src/lib/api';
+import { USE_REAL_API } from '@/src/lib/http';
+import { RealRolesPanel } from '@/src/components/feature/rbac/RealRolesPanel';
 
 const ALL_PERMISSION_LABELS: Record<string, string> = {
   bookings: 'إدارة الحجوزات والتقويم',
@@ -20,7 +22,23 @@ const ALL_PERMISSION_LABELS: Record<string, string> = {
   inbox: 'صندوق الوارد والرسائل',
 };
 
+/** W2-F4: real API mode shows the seeded roles and role assignments; mock mode keeps the existing demo page unchanged. */
 export function AdminRolesPage() {
+  if (USE_REAL_API) {
+    return (
+      <div className="space-y-6 pb-20">
+        <div>
+          <h1 className="text-[28px] font-bold text-[#2B151F]">الأدوار والصلاحيات</h1>
+          <p className="text-[13px] text-[#8E717D] mt-0.5">ستة أدوار للإدارة بصلاحيات محددة، ويمكن حصر بعضها بفرع واحد.</p>
+        </div>
+        <RealRolesPanel />
+      </div>
+    );
+  }
+  return <MockAdminRolesPage />;
+}
+
+function MockAdminRolesPage() {
   const toast = useToast();
   const [selectedRoleId, setSelectedRoleId] = useState<string>('role-owner');
   const [customPermissions, setCustomPermissions] = useState<Record<string, string[]>>({});

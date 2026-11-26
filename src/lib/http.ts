@@ -98,6 +98,17 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   // W2-F3: commissions
   COMMISSION_NOT_FOUND: 'العمولة غير موجودة',
   COMMISSION_ALREADY_PAID: 'هذه العمولة مدفوعة بالفعل.',
+  // W2-F4: RBAC
+  BRANCH_SCOPE_FORBIDDEN: 'هذا السجل يتبع فرعاً خارج صلاحياتك.',
+  ROLE_NOT_FOUND: 'الدور غير موجود',
+  ROLE_ASSIGNMENT_NOT_FOUND: 'هذا الدور غير مُسند لهذا الحساب',
+  ROLE_ALREADY_ASSIGNED: 'هذا الدور مُسند مسبقاً بنفس الفرع.',
+  ROLE_BRANCH_REQUIRED: 'اختاري الفرع لدور مدير الفرع.',
+  ROLE_BRANCH_NOT_ALLOWED: 'لا يمكن تقييد مدير النظام بفرع.',
+  ROLE_LAST_ASSIGNMENT: 'لا يمكن حذف آخر دور — قد يفقد المستخدم صلاحياته.',
+  ROLE_LAST_SYSTEM_ADMIN: 'لا يمكن تقييد آخر مدير نظام.',
+  USER_NOT_ADMIN: 'هذا الحساب ليس حساب إدارة.',
+  USER_NOT_FOUND: 'الحساب غير موجود',
 };
 
 export class ApiError extends Error {
