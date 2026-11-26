@@ -191,6 +191,15 @@ try {
     assert.ok(html.includes('آراء وتقييمات ضيفاتنا') && html.includes('920+'));
     assert.ok(!html.includes('سيتم عرض التقييمات هنا'));
   });
+
+  await t('contact page (mock mode): demo form unchanged; inbox nav keeps its demo badge', async () => {
+    const { ContactPage } = await mod('/src/pages/public/ContactPage.tsx');
+    const html = renderToString(React.createElement(MemoryRouter, null, React.createElement(ContactPage)));
+    assert.ok(html.includes('إرسال الرسالة') && html.includes('رقم الجوال') && !html.includes('استقبال الرسائل عبر الموقع قريبًا'));
+    const { visibleAdminNavGroups } = await mod('/src/components/layout/Sidebar.tsx');
+    const inbox = visibleAdminNavGroups(false).flatMap((g) => g.items).find((i) => i.to === '/admin/inbox');
+    assert.equal(inbox?.badge, '3', 'mock mode unchanged');
+  });
 } finally {
   await server.close();
 }
@@ -222,6 +231,21 @@ try {
       }
       for (const fake of ['4.9', '920+', 'تقييمات حقيقية موثقة']) assert.ok(!html.includes(fake), fake);
       assert.ok(html.includes('آراء العميلات') && html.includes('جارٍ تحميل التقييمات'), 'title + loading state (published reviews come from GET /public/reviews)');
+    });
+
+    await t('contact page (real mode, A.5): no fake "message received" form; honest coming-soon notice', async () => {
+      const { ContactPage } = await real.ssrLoadModule('/src/pages/public/ContactPage.tsx');
+      const html = renderToString(React.createElement(MemoryRouter, null, React.createElement(ContactPage)));
+      assert.ok(html.includes('استقبال الرسائل عبر الموقع قريبًا') && html.includes('href="/booking"'));
+      for (const s of ['إرسال الرسالة', 'رقم الجوال', 'كيف يمكننا مساعدتك اليوم؟']) assert.ok(!html.includes(s), `no form: ${s}`);
+      assert.ok(html.includes('تواصل معنا') && html.includes('البريد الإلكتروني'), 'contact details still shown');
+    });
+
+    await t('admin nav (real mode): the mock inbox link and its hard-coded "3" badge are not shown', async () => {
+      const { visibleAdminNavGroups } = await real.ssrLoadModule('/src/components/layout/Sidebar.tsx');
+      const items = visibleAdminNavGroups(true).flatMap((g) => g.items);
+      assert.ok(!items.some((i) => i.to === '/admin/inbox'), 'inbox hidden until a real inbox exists');
+      assert.ok(!items.some((i) => i.badge), 'no hard-coded badges in real mode');
     });
   } finally {
     await real.close();

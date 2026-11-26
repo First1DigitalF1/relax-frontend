@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Mail, MapPin, Phone, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { Input, Textarea } from '@/src/components/ui/Input';
 import { Select } from '@/src/components/ui/Select';
 import { useToast } from '@/src/hooks/useToast';
+import { USE_REAL_API } from '@/src/lib/http';
 
 export function ContactPage() {
   const toast = useToast();
@@ -64,6 +66,7 @@ export function ContactPage() {
         </div>
 
         <div className="lg:col-span-7">
+          {USE_REAL_API ? <ContactFormComingSoon /> : (
           <Card className="space-y-4">
             <h2 className="text-[18px] font-bold text-[#2B151F]">أرسلي رسالة مباشرة</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -98,8 +101,27 @@ export function ContactPage() {
               إرسال الرسالة
             </Button>
           </Card>
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A.5: in Real API mode there is no messages backend yet, so the form must not pretend a message was received.
+ * Mock mode keeps the demo form unchanged.
+ */
+export function ContactFormComingSoon() {
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-[18px] font-bold text-[#2B151F]">أرسلي رسالة مباشرة</h2>
+      <p className="text-[15px] text-[#5A3F4B] leading-relaxed">
+        استقبال الرسائل عبر الموقع قريبًا. يسعدنا تواصلك معنا حاليًا عبر الهاتف أو البريد الإلكتروني الموضّحين في هذه الصفحة.
+      </p>
+      <Link to="/booking" className="inline-block">
+        <Button variant="primary">احجزي جلستك</Button>
+      </Link>
+    </Card>
   );
 }
