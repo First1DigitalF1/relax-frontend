@@ -1,0 +1,33 @@
+# Runs on every push and pull request: typecheck, every scripts/test-*.mjs (mock and real-API modes, fetch mocked),
+# and the production build. No network calls to the API, no secrets.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.x
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - name: Test scripts
+        run: |
+          set -e
+          for f in scripts/test-*.mjs; do
+            echo "::group::$f"
+            node "$f"
+            echo "::endgroup::"
+          done
+      - run: npm run build
