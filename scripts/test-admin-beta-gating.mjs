@@ -34,7 +34,9 @@ const t = async (name, fn) => {
   try { await fn(); passed++; console.log(`  ok   ${name}`); } catch (e) { failed++; console.log(`  FAIL ${name}\n       ${e?.stack ?? e}`); }
 };
 
-const REAL_PAGES = ['/admin', '/admin/calendar', '/admin/bookings', '/admin/services', '/admin/staff', '/admin/cities', '/admin/holidays', '/admin/audit-log', '/admin/profile', '/admin/clients', '/admin/marketing'];
+const REAL_PAGES = ['/admin', '/admin/calendar', '/admin/bookings', '/admin/services', '/admin/staff', '/admin/cities', '/admin/holidays', '/admin/audit-log', '/admin/profile', '/admin/clients', '/admin/marketing',
+  // Wave 2 (approved): reviews moderation, commissions ledger, admin roles.
+  '/admin/reviews', '/admin/commissions', '/admin/roles'];
 const NOT_IN_SIDEBAR = ['/admin/profile']; // reached from the top-bar user menu
 const UNAVAILABLE = 'غير متاح في نسخة Beta حاليًا';
 
@@ -62,15 +64,15 @@ console.log('Real API mode');
   const allNav = x.navPaths(x.sidebar.ADMIN_NAV_GROUPS);
   const shell = x.adminRoutes.find((r) => r.path === '/admin');
 
-  await t('sidebar lists only real-API pages (overview, calendar, bookings, clients, services, staff, cities, holidays, coupons, audit log)', () => {
+  await t('sidebar lists only real-API pages (overview, calendar, bookings, clients, services, staff, cities, holidays, coupons, audit log, reviews, commissions, roles)', () => {
     assert.deepEqual(x.navPaths(x.sidebar.visibleAdminNavGroups()).sort(), REAL_PAGES.filter((p) => !NOT_IN_SIDEBAR.includes(p)).sort());
     assert.ok(x.sidebar.visibleAdminNavGroups().every((g) => g.items.length > 0), 'no empty group headings');
   });
 
   await t('rendered sidebar shows the real pages and none of the mock-only ones', () => {
     const html = x.render(x.h(x.sidebar.Sidebar));
-    for (const label of ['الحجوزات', 'الخدمات والباقات', 'مزودات الخدمة', 'المدن والفروع', 'أيام الإجازة الرسمية', 'سجل التدقيق', 'العميلات', 'الكوبونات']) assert.ok(html.includes(label), label);
-    for (const label of ['الطلبات', 'آراء العميلات', 'التسويق والولاء', 'الإعدادات', 'التحليلات والتقارير']) {
+    for (const label of ['الحجوزات', 'الخدمات والباقات', 'مزودات الخدمة', 'المدن والفروع', 'أيام الإجازة الرسمية', 'سجل التدقيق', 'العميلات', 'الكوبونات', 'آراء العميلات', 'الأدوار والصلاحيات']) assert.ok(html.includes(label), label);
+    for (const label of ['الطلبات', 'التسويق والولاء', 'الإعدادات', 'التحليلات والتقارير', 'صندوق الوارد', 'التذاكر والدعم']) {
       assert.ok(!html.includes(label), `hidden: ${label}`);
     }
   });

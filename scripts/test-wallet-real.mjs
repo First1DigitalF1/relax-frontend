@@ -108,7 +108,8 @@ console.log('Real API mode');
   });
 
   await t('methods: cash + wallet + points; with a pending cash record only wallet and points (mixed / partial payments)', () => {
-    assert.deepEqual(pay.availablePaymentMethods(false), ['CASH', 'WALLET', 'LOYALTY_POINTS']);
+    // Wave 2 (approved): bank transfer is a customer method next to cash; it is blocked like cash while one is pending.
+    assert.deepEqual(pay.availablePaymentMethods(false), ['CASH', 'BANK_TRANSFER', 'WALLET', 'LOYALTY_POINTS']);
     assert.deepEqual(pay.availablePaymentMethods(true), ['WALLET', 'LOYALTY_POINTS']);
     assert.ok(realApi.isInternalPaymentMethod('WALLET') && realApi.isInternalPaymentMethod('LOYALTY_POINTS'));
     assert.ok(!realApi.isInternalPaymentMethod('CASH') && !realApi.isInternalPaymentMethod('BANK_TRANSFER'));
