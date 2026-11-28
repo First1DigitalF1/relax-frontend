@@ -158,6 +158,73 @@ console.log('Real API mode');
     assert.ok(html.includes('نورة الحقيقية'));
   });
 
+  const bp = await mod('/src/components/feature/calendar/blockedPeriods.ts');
+  const { blockedPeriodsApi } = await mod('/src/lib/realApi.ts');
+  const period = (over) => ({ id: 'bp-1', branchId: null, branchName: null, startsAt: `${DAY}T10:00:00.000Z`, endsAt: `${DAY}T12:30:00.000Z`,
+    reason: 'صيانة', createdByUserId: 'u-1', cancelledAt: null, createdAt: '2026-11-28T08:00:00.000Z', ...over });
+
+  await t('blocked periods: clipped to each Riyadh day (UTC+3), full days detected, misses return null', () => {
+    assert.deepEqual(bp.periodOnDate(period({}), DAY), { start: '13:00', end: '15:30', fullDay: false });
+    const overnight = period({ startsAt: `${DAY}T19:00:00.000Z`, endsAt: '2026-12-03T06:00:00.000Z' });
+    assert.deepEqual(bp.periodOnDate(overnight, DAY), { start: '22:00', end: '24:00', fullDay: false });
+    assert.deepEqual(bp.periodOnDate(overnight, '2026-12-02'), { start: '00:00', end: '24:00', fullDay: true });
+    assert.deepEqual(bp.periodOnDate(overnight, '2026-12-03'), { start: '00:00', end: '09:00', fullDay: false });
+    assert.equal(bp.periodOnDate(overnight, '2026-12-04'), null);
+    assert.equal(bp.periodOnDate(period({}), '2026-11-30'), null);
+    assert.deepEqual(bp.localDateTime('2026-12-01T21:30:00.000Z'), { date: '2026-12-02', time: '00:30' });
+    assert.equal(bp.END_TIMES.at(-1), '24:00');
+    assert.equal(bp.START_TIMES[0], '00:00');
+  });
+
+  await t('block form: all branches / one branch -> blocked period; one staff member -> BLOCKED time off; Arabic errors', () => {
+    const base = { ...bp.emptyBlockForm(DAY), startTime: '13:00', endTime: '15:00', reason: '  صيانة  ' };
+    assert.deepEqual(bp.blockRequest(base), { ok: true, request: { kind: 'PERIOD', body: { branchId: null, startDate: DAY, startTime: '13:00', endDate: DAY, endTime: '15:00', reason: 'صيانة' } } });
+    assert.equal(bp.blockRequest({ ...base, scope: 'BRANCH' }).ok, false, 'branch required');
+    assert.equal(bp.blockRequest({ ...base, scope: 'BRANCH', branchId: 'br-1' }).request.body.branchId, 'br-1');
+    assert.equal(bp.blockRequest({ ...base, endTime: '12:00' }).error, 'يجب أن تكون النهاية بعد البداية');
+    assert.equal(bp.blockRequest({ ...base, endDate: '2026-12-03', endTime: '10:00' }).ok, true, 'multi-day branch block with exact times');
+    assert.equal(bp.blockRequest({ ...base, scope: 'STAFF' }).error, 'اختاري الأخصائية');
+    assert.deepEqual(bp.blockRequest({ ...base, scope: 'STAFF', staffId: 'st-1' }).request,
+      { kind: 'STAFF', staffId: 'st-1', body: { kind: 'BLOCKED', startDate: DAY, endDate: DAY, startTime: '13:00', endTime: '15:00', reason: 'صيانة' } });
+    assert.equal(bp.blockRequest({ ...base, scope: 'STAFF', staffId: 'st-1', endDate: '2026-12-02' }).ok, false, 'staff multi-day needs whole days');
+    const whole = bp.blockRequest({ ...base, scope: 'STAFF', staffId: 'st-1', startTime: '00:00', endDate: '2026-12-02', endTime: '24:00' });
+    assert.deepEqual(whole.request.body, { kind: 'BLOCKED', startDate: DAY, endDate: '2026-12-02', reason: 'صيانة' }, 'whole days send no times');
+  });
+
+  await t('blocked periods client: list with range and branch, create, cancel', async () => {
+    await blockedPeriodsApi.list({ from: DAY, to: '2026-12-07', branchId: 'br-1' });
+    await blockedPeriodsApi.cancel('bp/1');
+    assert.deepEqual(calls, ['GET http://api.test/api/v1/blocked-periods?from=2026-12-01&to=2026-12-07&branchId=br-1', 'POST http://api.test/api/v1/blocked-periods/bp%2F1/cancel']);
+  });
+
+  await t('calendar: blocked periods drawn on the day with branch, reason, times and a lift button; "حظر فترة" button', () => {
+    const range = { from: DAY, to: DAY, branchId: '' };
+    const html = render(RealCalendarPanel, [[['real-bookings', { date: DAY }], dayBookings], [['real-staff'], staff],
+      [['real-blocked-periods', range], [period({}), period({ id: 'bp-2', branchId: 'br-1', branchName: 'فرع الرياض', reason: null })]]], { initialDate: DAY });
+    for (const text of ['حظر فترة', 'محظور: لا حجوزات جديدة', '13:00–15:30', 'كل الفروع · صيانة', 'فرع الرياض', 'إلغاء الحظر']) assert.ok(html.includes(text), text);
+    assert.equal(html.split('إلغاء الحظر').length - 1, 2);
+    assert.ok(html.includes('نورة الحقيقية'), 'bookings still shown');
+  });
+
+  await t('calendar week view: a period over several days appears on each day it covers', () => {
+    const week = calendarDates('WEEK', DAY);
+    const cache = week.map((date) => [['real-bookings', { date }], []]);
+    const long = period({ startsAt: `${DAY}T19:00:00.000Z`, endsAt: '2026-12-03T06:00:00.000Z' });
+    const html = render(RealCalendarPanel, [...cache, [['real-staff'], staff], [['real-blocked-periods', { from: week[0], to: week[6], branchId: '' }], [long]]],
+      { initialDate: DAY, initialView: 'WEEK' });
+    assert.equal(html.split('محظور: لا حجوزات جديدة').length - 1, 3);
+    assert.ok(html.includes('22:00–24:00') && html.includes('اليوم كاملاً') && html.includes('00:00–09:00'));
+  });
+
+  await t('block modal: scopes, dates, hours and reason; no request until submitted', async () => {
+    const { BlockPeriodModal } = await mod('/src/components/feature/calendar/BlockPeriodModal.tsx');
+    const html = render(BlockPeriodModal, [], { open: true, onClose() {}, defaultDate: DAY, branches: [{ id: 'br-1', nameAr: 'فرع الرياض' }], staff });
+    for (const text of ['حظر فترة', 'كل الفروع', 'فرع واحد', 'أخصائية واحدة', 'من تاريخ', 'من الساعة', 'إلى تاريخ', 'إلى الساعة', 'السبب', 'الحجوزات القائمة لا تُلغى']) {
+      assert.ok(html.includes(text), text);
+    }
+    assert.deepEqual(calls, []);
+  });
+
   await t('pages: Overview and Calendar render the real panels (no mock screen) in real mode', () => {
     const overview = render(AdminOverviewPage);
     assert.ok(overview.includes('جارٍ تحميل لوحة اليوم') && !overview.includes(MOCK_OVERVIEW));

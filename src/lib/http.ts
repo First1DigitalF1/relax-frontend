@@ -58,6 +58,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   TIME_OFF_OVERLAP: 'تتداخل هذه الفترة مع إجازة أو وقت محجوز آخر',
   STAFF_BOOKING_CONFLICT: 'لدى الأخصائية حجز قادم يتعارض مع هذا التغيير. أعيدي إسناد الحجز أو ألغيه أولاً',
   ALREADY_CANCELLED: 'تم الإلغاء مسبقاً',
+  BLOCKED_PERIOD_NOT_FOUND: 'فترة الحظر غير موجودة',
   INVALID_DATE_RANGE: 'نطاق التاريخ غير صحيح',
   HOLIDAY_NOT_FOUND: 'الإجازة غير موجودة',
   COUPON_NOT_FOUND: 'الكوبون غير موجود',

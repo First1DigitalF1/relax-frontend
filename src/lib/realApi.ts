@@ -404,6 +404,46 @@ export const holidaysApi = {
     http<RealHoliday>('PATCH', `/holidays/${id(holidayId)}`, patch),
 };
 
+// ───────────── Blocked periods (closures with exact times) ─────────────
+
+export interface RealBlockedPeriod {
+  id: string;
+  /** null = all branches */
+  branchId: string | null;
+  branchName: string | null;
+  /** Instants with the business offset */
+  startsAt: string;
+  endsAt: string;
+  reason: string | null;
+  createdByUserId: string;
+  cancelledAt: string | null;
+  createdAt: string;
+}
+export interface RealBlockedPeriodInput {
+  branchId: string | null;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  /** "24:00" = end of that day */
+  endTime: string;
+  reason?: string;
+}
+export interface RealAffectedBooking {
+  id: string;
+  startsAt: string;
+  branchId: string;
+  status: string;
+  serviceNameAr: string;
+}
+
+export const blockedPeriodsApi = {
+  list: (f: { from?: string; to?: string; branchId?: string }) =>
+    http<RealBlockedPeriod[]>('GET', `/blocked-periods${qs({ from: f.from, to: f.to, branchId: f.branchId })}`),
+  create: (input: RealBlockedPeriodInput) =>
+    http<{ period: RealBlockedPeriod; affectedBookings: RealAffectedBooking[] }>('POST', '/blocked-periods', input),
+  cancel: (periodId: string) => http<RealBlockedPeriod>('POST', `/blocked-periods/${id(periodId)}/cancel`),
+};
+
 // ───────────── Audit log (W2 / D29, Batch B) ─────────────
 
 /** The only entity types GET /audit-logs accepts as a filter (bookings and payments are listed but not filterable). */
