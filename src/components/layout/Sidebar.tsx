@@ -44,7 +44,8 @@ import {
 import { NavLink } from 'react-router-dom';
 import { USE_REAL_API } from '@/src/lib/http';
 import { cn } from '@/src/lib/utils';
-import { isAdminPageAvailable } from '@/src/router/adminBetaPages';
+import { isAdminPageSimulated } from '@/src/router/adminBetaPages';
+import { SIMULATED_LABEL } from '@/src/components/layout/SimulatedDataPage';
 import { useUiStore } from '@/src/stores/uiStore';
 
 interface NavGroup {
@@ -55,6 +56,8 @@ interface NavGroup {
     icon: typeof Home;
     end?: boolean;
     badge?: string;
+    /** Real API mode: the page shows demo data (marked "تجريبي"). */
+    simulated?: boolean;
   }[];
 }
 
@@ -133,9 +136,11 @@ export function visibleAdminNavGroups(realApi: boolean = USE_REAL_API): NavGroup
   const groups = ADMIN_NAV_GROUPS
     .map((group) => ({
       ...group,
-      items: group.items
-        .filter((item) => isAdminPageAvailable(item.to, realApi))
-        .map((item) => (realApi && REAL_LABELS[item.to] ? { ...item, label: REAL_LABELS[item.to]! } : item)),
+      items: group.items.map((item) => {
+        const labelled = realApi && REAL_LABELS[item.to] ? { ...item, label: REAL_LABELS[item.to]! } : item;
+        // Demo badges ("3", "83%") are not real numbers: a simulated page shows "تجريبي" instead.
+        return isAdminPageSimulated(item.to, realApi) ? { ...labelled, simulated: true, badge: undefined } : labelled;
+      }),
     }))
     .filter((group) => group.items.length > 0);
   return realApi ? [...groups, ...REAL_ONLY_NAV_GROUPS] : groups;
@@ -222,6 +227,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                       <Icon className="w-4.5 h-4.5 shrink-0" strokeWidth={1.65} />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                     </span>
+                    {!collapsed && item.simulated && (
+                      <span title={SIMULATED_LABEL} className="px-1.5 py-0.5 rounded-[5px] bg-[#E5B567]/20 text-[10px] font-bold text-[#F3C77A]">
+                        تجريبي
+                      </span>
+                    )}
                     {!collapsed && item.badge && (
                       <span className="px-1.5 py-0.5 rounded-[5px] bg-white/12 text-[11px] text-white tabular-nums">
                         {item.badge}

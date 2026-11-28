@@ -1,9 +1,10 @@
 import { USE_REAL_API } from '@/src/lib/http';
 
 /**
- * Batch A: admin pages backed by the real API. Every other admin page still reads the localStorage mock, so in Real
- * API mode it is hidden from the sidebar and its route shows "not available in Beta" instead of demo data.
- * Mock mode is unaffected. Add a path here only once its page reads and writes through the real API.
+ * Batch A: admin pages backed by the real API. Every other admin page still reads the localStorage mock: in Real API
+ * mode it is still shown, marked "تجريبي" in the sidebar and wrapped in a "بيانات تجريبية" banner, and it cannot
+ * write to the real backend (see enterSimulatedPage in http.ts). Mock mode is unaffected. Add a path here only once
+ * its page reads and writes through the real API.
  */
 export const REAL_API_ADMIN_PATHS: readonly string[] = [
   '/admin', // Batch C: overview (index)
@@ -24,6 +25,11 @@ export const REAL_API_ADMIN_PATHS: readonly string[] = [
 
 /** Target of the "not available in Beta" link; same page the admin login opens in real mode. */
 export const REAL_MODE_ADMIN_HOME = '/admin/bookings';
+
+/** Real API mode, and this admin page still shows demo data. */
+export function isAdminPageSimulated(path: string, realApi: boolean = USE_REAL_API): boolean {
+  return realApi && !REAL_API_ADMIN_PATHS.includes(path);
+}
 
 export function isAdminPageAvailable(path: string, realApi: boolean = USE_REAL_API): boolean {
   return !realApi || REAL_API_ADMIN_PATHS.includes(path);

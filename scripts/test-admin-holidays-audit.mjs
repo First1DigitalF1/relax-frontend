@@ -78,7 +78,7 @@ console.log('Real API mode');
   const { AdminHolidaysPage } = await mod('/src/pages/admin/AdminHolidaysPage.tsx');
   const { AdminAuditLogPage, nextAuditCursor } = await mod('/src/pages/admin/AdminAuditLogPage.tsx');
   const { adminRoutes } = await mod('/src/router/routes/admin.tsx');
-  const { AdminBetaUnavailablePage } = await mod('/src/pages/admin/AdminBetaUnavailablePage.tsx');
+  const { SimulatedDataPage } = await mod('/src/components/layout/SimulatedDataPage.tsx');
   const { visibleAdminNavGroups } = await mod('/src/components/layout/Sidebar.tsx');
 
   await t('holidays API: list (active / with inactive), create, edit and deactivate on the real endpoints only', async () => {
@@ -149,7 +149,7 @@ console.log('Real API mode');
   await t('routes and sidebar: holidays and audit log reachable and listed in real mode', () => {
     for (const url of ['/admin/holidays', '/admin/audit-log']) {
       const leaf = matchRoutes(adminRoutes, url)?.at(-1)?.route;
-      assert.ok(leaf && leaf.element.type !== AdminBetaUnavailablePage, url);
+      assert.ok(leaf && leaf.element.type !== SimulatedDataPage, url);
     }
     const nav = visibleAdminNavGroups().flatMap((g) => g.items.map((i) => i.to));
     assert.ok(nav.includes('/admin/holidays') && nav.includes('/admin/audit-log'));

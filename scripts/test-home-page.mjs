@@ -241,10 +241,11 @@ try {
       assert.ok(html.includes('تواصل معنا') && html.includes('البريد الإلكتروني'), 'contact details still shown');
     });
 
-    await t('admin nav (real mode): the mock inbox link and its hard-coded "3" badge are not shown', async () => {
+    await t('admin nav (real mode): the demo inbox is listed as "تجريبي" without its hard-coded "3" badge', async () => {
       const { visibleAdminNavGroups } = await real.ssrLoadModule('/src/components/layout/Sidebar.tsx');
       const items = visibleAdminNavGroups(true).flatMap((g) => g.items);
-      assert.ok(!items.some((i) => i.to === '/admin/inbox'), 'inbox hidden until a real inbox exists');
+      const inbox = items.find((i) => i.to === '/admin/inbox');
+      assert.ok(inbox && inbox.simulated === true, 'inbox shown, marked as demo data');
       assert.ok(!items.some((i) => i.badge), 'no hard-coded badges in real mode');
     });
   } finally {

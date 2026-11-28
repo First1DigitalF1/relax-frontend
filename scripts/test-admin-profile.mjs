@@ -113,7 +113,7 @@ console.log('Real API mode');
 
   await t('profile link in the top-bar user menu is available again in real mode', () => {
     assert.equal(topBarFeatures().profile, true);
-    assert.equal(topBarFeatures().settings, false, 'settings still unavailable');
+    assert.equal(topBarFeatures().settings, true, 'settings shown as a demo-data page (banner, no real writes)');
   });
   await server.close();
 }

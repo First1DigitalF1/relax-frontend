@@ -33,7 +33,7 @@ export function topBarFeatures(realApi: boolean = USE_REAL_API) {
     notifications: !realApi,
     blockedTime: !realApi,
     profile: isAdminPageAvailable('/admin/profile', realApi),
-    settings: isAdminPageAvailable('/admin/settings', realApi),
+    settings: true, // real mode: a simulated page (demo data, banner, no real writes)
   };
 }
 

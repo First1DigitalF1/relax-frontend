@@ -59,6 +59,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   STAFF_BOOKING_CONFLICT: 'لدى الأخصائية حجز قادم يتعارض مع هذا التغيير. أعيدي إسناد الحجز أو ألغيه أولاً',
   ALREADY_CANCELLED: 'تم الإلغاء مسبقاً',
   BLOCKED_PERIOD_NOT_FOUND: 'فترة الحظر غير موجودة',
+  SIMULATED_READ_ONLY: 'هذه صفحة ببيانات تجريبية: لا يُحفظ أي تغيير في النظام',
   INVALID_DATE_RANGE: 'نطاق التاريخ غير صحيح',
   HOLIDAY_NOT_FOUND: 'الإجازة غير موجودة',
   COUPON_NOT_FOUND: 'الكوبون غير موجود',
@@ -150,7 +151,21 @@ export function configureHttpAuth(options: {
   onPasswordChangeRequired = options.onPasswordChangeRequired ?? (() => {});
 }
 
+/**
+ * Simulated (demo-data) admin pages are shown in Real API mode with a "بيانات تجريبية" banner. While one is open, any
+ * write to the real backend is refused here, so demo screens can never change real data (sign-in / sign-out excepted).
+ */
+let simulatedPages = 0;
+export function enterSimulatedPage(): () => void {
+  simulatedPages++;
+  let left = false;
+  return () => { if (!left) { left = true; simulatedPages--; } };
+}
+export const isSimulatedWriteBlocked = (method: string, path: string): boolean =>
+  simulatedPages > 0 && method !== 'GET' && !path.startsWith('/auth/');
+
 export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  if (isSimulatedWriteBlocked(method, path)) throw new ApiError('SIMULATED_READ_ONLY', 0);
   const token = getToken();
   let res: Response;
   try {

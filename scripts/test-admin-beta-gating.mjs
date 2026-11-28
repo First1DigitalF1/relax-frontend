@@ -1,5 +1,6 @@
-// Batch A: Real API mode must never show mock/demo data as real admin data. Mock-only admin pages are hidden from the
-// sidebar and their routes render "not available in Beta"; real-API pages stay reachable; mock mode is unchanged.
+// Real API mode must never pass demo data off as real admin data: every admin page is shown, and pages that still use
+// demo data are marked "تجريبي" in the sidebar, wrapped in a "بيانات تجريبية" banner, and cannot write to the real
+// backend. Real-API pages are unchanged; mock mode is unchanged.
 // No network, no DB, no files written. Loaded through the project's own Vite (ssrLoadModule), once per mode.
 //   npm run test:admin-beta-gating  (or node scripts/test-admin-beta-gating.mjs)
 import assert from 'node:assert/strict';
@@ -38,7 +39,6 @@ const REAL_PAGES = ['/admin', '/admin/calendar', '/admin/bookings', '/admin/serv
   // Wave 2 (approved): reviews moderation, commissions ledger, admin roles.
   '/admin/reviews', '/admin/commissions', '/admin/roles'];
 const NOT_IN_SIDEBAR = ['/admin/profile']; // reached from the top-bar user menu
-const UNAVAILABLE = 'غير متاح في نسخة Beta حاليًا';
 
 async function load(realApi) {
   const server = await startVite(realApi);
@@ -49,13 +49,13 @@ async function load(realApi) {
   const sidebar = await mod('/src/components/layout/Sidebar.tsx');
   const topBar = await mod('/src/components/layout/TopBar.tsx');
   const { adminRoutes } = await mod('/src/router/routes/admin.tsx');
-  const { AdminBetaUnavailablePage } = await mod('/src/pages/admin/AdminBetaUnavailablePage.tsx');
+  const { SimulatedDataPage } = await mod('/src/components/layout/SimulatedDataPage.tsx');
   const h = React.createElement;
   const render = (el, url = '/admin') => renderToString(h(MemoryRouter, { initialEntries: [url] }, el)).replaceAll('<!-- -->', '');
   /** The element the router would render for a URL inside the admin shell. */
   const leaf = (url) => matchRoutes(adminRoutes, url)?.at(-1)?.route;
   const navPaths = (groups) => groups.flatMap((g) => g.items.map((i) => i.to));
-  return { server, h, render, leaf, sidebar, topBar, adminRoutes, AdminBetaUnavailablePage, navPaths };
+  return { server, mod, h, render, leaf, sidebar, topBar, adminRoutes, SimulatedDataPage, navPaths };
 }
 
 console.log('Real API mode');
@@ -64,45 +64,65 @@ console.log('Real API mode');
   const allNav = x.navPaths(x.sidebar.ADMIN_NAV_GROUPS);
   const shell = x.adminRoutes.find((r) => r.path === '/admin');
 
-  await t('sidebar lists only real-API pages (overview, calendar, bookings, clients, services, staff, cities, holidays, coupons, audit log, reviews, commissions, roles)', () => {
-    assert.deepEqual(x.navPaths(x.sidebar.visibleAdminNavGroups()).sort(), REAL_PAGES.filter((p) => !NOT_IN_SIDEBAR.includes(p)).sort());
-    assert.ok(x.sidebar.visibleAdminNavGroups().every((g) => g.items.length > 0), 'no empty group headings');
-  });
-
-  await t('rendered sidebar shows the real pages and none of the mock-only ones', () => {
-    const html = x.render(x.h(x.sidebar.Sidebar));
-    for (const label of ['الحجوزات', 'الخدمات والباقات', 'مزودات الخدمة', 'المدن والفروع', 'أيام الإجازة الرسمية', 'سجل التدقيق', 'العميلات', 'الكوبونات', 'آراء العميلات', 'الأدوار والصلاحيات']) assert.ok(html.includes(label), label);
-    for (const label of ['الطلبات', 'التسويق والولاء', 'الإعدادات', 'التحليلات والتقارير', 'صندوق الوارد', 'التذاكر والدعم']) {
-      assert.ok(!html.includes(label), `hidden: ${label}`);
+  await t('sidebar lists every page; demo-data pages are marked "تجريبي" with no fake counters, real pages unmarked', () => {
+    const groups = x.sidebar.visibleAdminNavGroups();
+    const items = groups.flatMap((g) => g.items);
+    for (const p of allNav) assert.ok(items.some((i) => i.to === p), `listed: ${p}`);
+    for (const i of items) {
+      const real = REAL_PAGES.includes(i.to);
+      assert.equal(!!i.simulated, !real, i.to);
+      if (i.simulated) assert.equal(i.badge, undefined, `no demo badge on ${i.to}`);
     }
+    assert.ok(groups.every((g) => g.items.length > 0), 'no empty group headings');
   });
 
-  await t('direct URL to every hidden page renders "not available in Beta", never the mock page', () => {
-    const hidden = shell.children.filter((r) => !r.index).map((r) => `/admin/${r.path}`).filter((p) => !REAL_PAGES.includes(p));
-    assert.equal(hidden.length, shell.children.filter((r) => !r.index).length - REAL_PAGES.filter((p) => p !== '/admin').length, 'every non-real route is hidden');
-    assert.ok(!hidden.includes('/admin/profile') && hidden.includes('/admin/orders') && !hidden.includes('/admin/clients') && !hidden.includes('/admin/calendar') && !hidden.includes('/admin/holidays'));
-    for (const url of hidden) assert.equal(x.leaf(url).element.type, x.AdminBetaUnavailablePage, url);
-    const html = x.render(x.h(x.AdminBetaUnavailablePage), '/admin/orders');
-    assert.ok(html.includes(UNAVAILABLE));
-    assert.ok(html.includes('href="/admin/bookings"'), 'links to the real bookings page');
+  await t('rendered sidebar shows real and simulated pages, simulated ones labelled', () => {
+    const html = x.render(x.h(x.sidebar.Sidebar));
+    for (const label of ['الحجوزات', 'الخدمات والباقات', 'مزودات الخدمة', 'المدن والفروع', 'أيام الإجازة الرسمية', 'سجل التدقيق', 'العميلات', 'الكوبونات', 'آراء العميلات', 'الأدوار والصلاحيات',
+      'الطلبات', 'التحليلات والتقارير', 'صندوق الوارد', 'التذاكر والدعم']) assert.ok(html.includes(label), label);
+    const marks = html.split('>تجريبي<').length - 1;
+    assert.equal(marks, allNav.filter((p) => !REAL_PAGES.includes(p)).length, 'one "تجريبي" mark per simulated page');
+  });
+
+  await t('direct URL to every demo-data page renders that page inside the "بيانات تجريبية" wrapper; real pages are never wrapped', () => {
+    const simulated = shell.children.filter((r) => !r.index).map((r) => `/admin/${r.path}`).filter((p) => !REAL_PAGES.includes(p));
+    assert.ok(simulated.includes('/admin/orders') && simulated.includes('/admin/settings') && !simulated.includes('/admin/clients') && !simulated.includes('/admin/calendar'));
+    for (const url of simulated) {
+      const el = x.leaf(url).element;
+      assert.equal(el.type, x.SimulatedDataPage, url);
+      assert.ok(el.props.children, `${url} keeps its own page inside`);
+    }
+    for (const url of REAL_PAGES) assert.notEqual(x.leaf(url).element.type, x.SimulatedDataPage, url);
+    const html = x.render(x.h(x.SimulatedDataPage, null, x.h('p', null, 'محتوى الصفحة')));
+    assert.ok(html.includes('بيانات تجريبية') && html.includes('لا يُحفظ أي تغيير') && html.includes('محتوى الصفحة'));
+  });
+
+  await t('while a demo-data page is open, writes to the real backend are refused (reads and sign-in/out allowed)', async () => {
+    const httpMod = await x.mod('/src/lib/http.ts');
+    const leave = httpMod.enterSimulatedPage();
+    await assert.rejects(() => httpMod.http('POST', '/services', { nameAr: 'x' }), (e) => e.code === 'SIMULATED_READ_ONLY' && e.message.includes('بيانات تجريبية'));
+    await assert.rejects(() => httpMod.http('PATCH', '/cities/c1', {}), (e) => e.code === 'SIMULATED_READ_ONLY');
+    assert.equal(httpMod.isSimulatedWriteBlocked('GET', '/services'), false, 'reads allowed');
+    assert.equal(httpMod.isSimulatedWriteBlocked('POST', '/auth/logout'), false, 'sign-out allowed');
+    leave(); leave();
+    assert.equal(httpMod.isSimulatedWriteBlocked('POST', '/services'), false, 'guard released once, not below zero');
   });
 
   await t('the overview (/admin) is a real page now (Batch C): no redirect, its own component', () => {
     const index = x.leaf('/admin');
     assert.equal(index.index, true);
     assert.equal(index.element.props.to, undefined, 'no redirect');
-    assert.notEqual(index.element.type, x.AdminBetaUnavailablePage);
+    assert.notEqual(index.element.type, x.SimulatedDataPage);
   });
 
   await t('real-API pages keep their own page component; admin shell and login unchanged', () => {
-    for (const url of REAL_PAGES) assert.notEqual(x.leaf(url).element.type, x.AdminBetaUnavailablePage, url);
     assert.equal(shell.element.props.allowedRoles.join(), 'ADMIN', 'still ADMIN-only');
     assert.ok(x.adminRoutes.some((r) => r.path === '/admin/login'), 'login route kept');
     assert.equal(allNav.length, 37, 'full nav definition untouched');
   });
 
-  await t('top bar: demo search, demo notifications, mock blocked time and settings hidden; profile is real (Batch D)', () => {
-    assert.deepEqual(x.topBar.topBarFeatures(), { search: false, notifications: false, blockedTime: false, profile: true, settings: false });
+  await t('top bar: demo search, demo notifications and mock blocked time hidden; profile real; settings shown (demo-data page)', () => {
+    assert.deepEqual(x.topBar.topBarFeatures(), { search: false, notifications: false, blockedTime: false, profile: true, settings: true });
     const html = x.render(x.h(x.topBar.TopBar));
     assert.ok(!html.includes('ابحثي عن عميلة'), 'no demo search box');
     assert.ok(!html.includes('aria-label="الإشعارات"'), 'no demo notifications bell');
@@ -125,7 +145,7 @@ console.log('Mock mode');
   await t('no route is replaced: overview index and every page keep their own component', () => {
     assert.equal(shell.children.length, 38);
     for (const r of shell.children) {
-      assert.notEqual(r.element.type, x.AdminBetaUnavailablePage, r.path ?? 'index');
+      assert.notEqual(r.element.type, x.SimulatedDataPage, r.path ?? 'index');
       assert.notEqual(r.element.props?.to, '/admin/bookings', 'no redirect');
     }
   });
