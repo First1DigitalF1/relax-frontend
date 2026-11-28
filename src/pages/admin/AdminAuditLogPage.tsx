@@ -6,6 +6,7 @@ import { EmptyState } from '@/src/components/ui/EmptyState';
 import { ErrorState } from '@/src/components/ui/ErrorState';
 import { LoadingState } from '@/src/components/ui/LoadingState';
 import { Select } from '@/src/components/ui/Select';
+import { auditDetailRows } from '@/src/components/feature/audit/auditDetails';
 import {
   AUDIT_ACTION_AR,
   AUDIT_ENTITY_AR,
@@ -22,6 +23,27 @@ const riyadhTime = new Intl.DateTimeFormat('ar-SA-u-nu-latn', { timeZone: 'Asia/
 /** Cursor for the next page: the last id of a full page; a short page means there is nothing more. */
 export function nextAuditCursor(page: RealAuditLog[]): string | undefined {
   return page.length === AUDIT_PAGE_SIZE ? page[page.length - 1]?.id : undefined;
+}
+
+function AuditDetails({ before, after }: { before: unknown; after: unknown }) {
+  const rows = auditDetailRows(before, after);
+  if (rows.length === 0) return null;
+  const changed = rows.some((r) => r.before !== undefined);
+  return (
+    <details className="text-[12px]">
+      <summary className="cursor-pointer text-[#CF3A69]">التفاصيل</summary>
+      <dl className="mt-1 rounded-[8px] bg-[#FFF9FA] p-2 space-y-1">
+        {rows.map((r) => (
+          <div key={r.label} className="grid grid-cols-[minmax(90px,auto)_1fr] gap-2">
+            <dt className="text-[#8E717D]">{r.label}</dt>
+            <dd className="text-[#2B151F] break-words">
+              {changed && r.before !== undefined ? <><span className="text-[#8E717D] line-through">{r.before}</span> ← {r.after}</> : r.after}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
 }
 
 /**
@@ -66,17 +88,9 @@ export function AdminAuditLogPage() {
                   <time dateTime={e.createdAt} className="text-[12px] text-[#8E717D]">{riyadhTime.format(new Date(e.createdAt))}</time>
                 </div>
                 <div className="text-[12px] text-[#5A3F4B]">
-                  {e.actorName ?? 'النظام'} · {AUDIT_ENTITY_AR[e.entityType] ?? e.entityType} <span dir="ltr" className="font-mono">{e.entityId}</span>
+                  {e.actorName ?? 'النظام'} · {AUDIT_ENTITY_AR[e.entityType] ?? 'سجل'}
                 </div>
-                {(e.before != null || e.after != null) && (
-                  <details className="text-[12px]">
-                    <summary className="cursor-pointer text-[#CF3A69]">التفاصيل</summary>
-                    <div className="grid gap-2 md:grid-cols-2 mt-1">
-                      <pre dir="ltr" className="bg-[#FFF9FA] rounded p-2 overflow-x-auto">{JSON.stringify(e.before, null, 2) ?? '—'}</pre>
-                      <pre dir="ltr" className="bg-[#FFF9FA] rounded p-2 overflow-x-auto">{JSON.stringify(e.after, null, 2) ?? '—'}</pre>
-                    </div>
-                  </details>
-                )}
+                <AuditDetails before={e.before} after={e.after} />
               </li>
             ))}
           </ul>

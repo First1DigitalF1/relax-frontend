@@ -137,13 +137,29 @@ console.log('Real API mode');
 
   await t('audit screen shows real entries in Arabic (action, actor, entity, details); "load more" only after a full page', () => {
     const one = render(AdminAuditLogPage, { '["real-audit-logs",""]': { pages: [[auditEntry]], pageParams: [undefined] } });
-    for (const text of ['سجل التدقيق', 'إضافة إجازة رسمية', 'مديرة التجربة', 'إجازة رسمية', 'hol-1', 'التفاصيل', 'نوع السجل']) assert.ok(one.includes(text), text);
+    for (const text of ['سجل التدقيق', 'إضافة إجازة رسمية', 'مديرة التجربة', 'إجازة رسمية', 'التفاصيل', 'نوع السجل', 'الاسم', 'عيد الفطر']) assert.ok(one.includes(text), text);
+    assert.ok(!one.includes('hol-1') && !one.includes('null') && !one.includes('nameAr'), 'no raw id, null or JSON keys');
     assert.ok(!one.includes('تحميل المزيد'));
     const system = render(AdminAuditLogPage, { '["real-audit-logs",""]': { pages: [[{ ...auditEntry, actorName: null, action: 'SOMETHING_NEW' }]], pageParams: [undefined] } });
     assert.ok(system.includes('النظام') && system.includes('SOMETHING_NEW'), 'system actor and unknown action fallback');
     const full = Array.from({ length: 50 }, (_, i) => ({ ...auditEntry, id: `aud-${i + 1}` }));
     assert.ok(render(AdminAuditLogPage, { '["real-audit-logs",""]': { pages: [full], pageParams: [undefined] } }).includes('تحميل المزيد'));
     assert.ok(render(AdminAuditLogPage, { '["real-audit-logs",""]': { pages: [[]], pageParams: [undefined] } }).includes('لا توجد سجلات'));
+  });
+
+  await t('audit details: readable Arabic, only changes when a before state exists, ids and nulls hidden', async () => {
+    const { auditDetailRows, formatAuditValue } = await mod('/src/components/feature/audit/auditDetails.ts');
+    assert.deepEqual(auditDetailRows(null, { mustChangePassword: false }), [{ label: 'يلزم تغيير كلمة المرور', after: 'لا' }]);
+    assert.deepEqual(auditDetailRows(null, { amount: 215, method: 'CASH', status: 'PENDING', bookingId: 'bk-1' }),
+      [{ label: 'المبلغ', after: '215 ر.س' }, { label: 'طريقة الدفع', after: 'نقداً' }, { label: 'الحالة', after: 'بانتظار التأكيد' }]);
+    assert.deepEqual(auditDetailRows({ shifts: [] }, { shifts: [{ weekday: 0, startTime: '09:00', endTime: '17:00' }] }),
+      [{ label: 'الجدول الأسبوعي', before: 'لا توجد مناوبات', after: 'الأحد 09:00–17:00' }]);
+    assert.deepEqual(auditDetailRows({ active: true, nameAr: 'س' }, { active: false, nameAr: 'س' }), [{ label: 'فعّال', before: 'نعم', after: 'لا' }], 'unchanged fields skipped');
+    const staff = auditDetailRows(null, { nameAr: 'ريم', branchId: 'br-1', serviceIds: ['a', 'b', 'c'], commissionRate: 30, role: 'CLIENT', emailVerified: false });
+    assert.deepEqual(staff.map((r) => r.label), ['الاسم', 'عدد الخدمات', 'نسبة العمولة', 'نوع الحساب', 'البريد مؤكد']);
+    assert.equal(staff[1].after, '3'); assert.equal(staff[2].after, '30%'); assert.equal(staff[3].after, 'عميلة');
+    assert.match(formatAuditValue('startsAt', '2026-12-01T10:00:00.000Z'), /13:00|1:00/);
+    assert.deepEqual(auditDetailRows(null, null), []);
   });
 
   await t('routes and sidebar: holidays and audit log reachable and listed in real mode', () => {
