@@ -6,18 +6,22 @@ import { ApiError, configureHttpAuth, http, USE_REAL_API } from '@/src/lib/http'
 import type { UserAccount, UserRole } from '@/src/types/domain';
 
 interface LoginResponse {
-  accessToken: string;
   user: { id: string; name: string; email: string | null; phone: string | null; role: UserRole; mustChangePassword?: boolean };
 }
 
 interface AuthState {
   user: UserAccount | null;
-  /** JWT from the real API (only when VITE_USE_REAL_API=true). */
-  accessToken: string | null;
+  /**
+   * Real API: a session cookie (httpOnly, unreadable here) was issued for `user`. The token is never stored in the
+   * page; this flag only drives the UI and is re-checked with GET /auth/me on load (restoreSession).
+   */
+  session: boolean;
+  /** Real API: confirm the cookie session on page load; a dead session signs the user out locally. */
+  restoreSession: () => Promise<void>;
   /** Real backend login (admin). Used by AdminLoginPage when USE_REAL_API is on. */
   loginWithEmailRemote: (email: string, password: string, expectedRole?: UserRole) => Promise<{ ok: boolean; error?: string }>;
   loginWithEmail: (email: string, password: string, expectedRole?: UserRole) => { ok: boolean; error?: string };
-  /** P6: store a session returned by the API (e.g. the fresh token after a password change). */
+  /** P6: store the account of a session the API just issued (the cookie is set by the response). */
   applySession: (res: LoginResponse) => void;
   /** P6: mark the current account as needing a password change (after a 403 PASSWORD_CHANGE_REQUIRED). */
   requirePasswordChange: () => void;
@@ -32,7 +36,7 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       // With the real API nobody is signed in by default; the mock keeps the demo admin.
       user: USE_REAL_API ? null : (SEED_USERS[0] ?? null),
-      accessToken: null,
+      session: false,
 
       async loginWithEmailRemote(email, password, expectedRole) {
         try {
@@ -56,7 +60,7 @@ export const useAuthStore = create<AuthState>()(
           role: res.user.role,
           mustChangePassword: res.user.mustChangePassword === true,
         };
-        set({ user, accessToken: res.accessToken });
+        set({ user, session: true });
       },
 
       requirePasswordChange() {
@@ -115,7 +119,20 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout() {
-        set({ user: null, accessToken: null });
+        // Real API: clear the httpOnly cookie on the server (fire and forget; the local state is cleared at once).
+        if (USE_REAL_API && get().session) void http('POST', '/auth/logout').catch(() => undefined);
+        set({ user: null, session: false });
+      },
+
+      async restoreSession() {
+        if (!USE_REAL_API || !get().session) return;
+        try {
+          const me = await http<LoginResponse['user']>('GET', '/auth/me');
+          get().applySession({ user: me });
+        } catch (err) {
+          // 401 already signed out through onUnauthenticated; other errors (network) keep the session for a retry.
+          if (err instanceof ApiError && err.status === 401) set({ user: null, session: false });
+        }
       },
 
       updateProfile(patch) {
@@ -126,12 +143,14 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'lets_relax_auth_v1',
-      // With the real API, drop any persisted mock session (admin, staff or customer) that has no token.
+      // Never persist a token: only the account shown in the UI and the session flag.
+      partialize: (s) => ({ user: s.user, session: s.session }),
+      // With the real API, drop any persisted session without the cookie flag (mock logins, or an old build that
+      // kept the token in localStorage: those users sign in again once).
       merge: (persisted, current) => {
-        const merged = { ...current, ...(persisted as Partial<AuthState>) };
-        if (USE_REAL_API && merged.user && !merged.accessToken) {
-          merged.user = null;
-        }
+        const p = (persisted ?? {}) as Partial<AuthState> & { accessToken?: unknown };
+        const merged = { ...current, user: p.user ?? current.user, session: p.session === true };
+        if (USE_REAL_API && merged.user && !merged.session) merged.user = null;
         return merged;
       },
     }
@@ -139,7 +158,7 @@ export const useAuthStore = create<AuthState>()(
 );
 
 configureHttpAuth({
-  getToken: () => useAuthStore.getState().accessToken,
+  hasSession: () => useAuthStore.getState().session,
   onUnauthenticated: () => useAuthStore.getState().logout(),
   onPasswordChangeRequired: () => useAuthStore.getState().requirePasswordChange(),
 });

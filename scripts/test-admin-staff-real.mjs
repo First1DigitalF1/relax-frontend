@@ -22,7 +22,7 @@ globalThis.window ??= { localStorage: globalThis.localStorage, addEventListener(
 const calls = [];
 let respond = () => ({ status: 200, body: {} });
 globalThis.fetch = async (url, init = {}) => {
-  calls.push({ url: String(url), method: init.method, headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined });
+  calls.push({ url: String(url), method: init.method, headers: init.headers ?? {}, credentials: init.credentials, body: init.body ? JSON.parse(init.body) : undefined });
   const r = respond(String(url), init);
   return { ok: r.status < 400, status: r.status, json: async () => r.body };
 };
@@ -90,7 +90,7 @@ try {
   const { AdminStaffPage } = await mod('/src/pages/admin/AdminStaffPage.tsx');
   const { StaffLoginPage } = await mod('/src/pages/staff/StaffLoginPage.tsx');
   const { StaffDashboardPage } = await mod('/src/pages/staff/StaffDashboardPage.tsx');
-  const session = (over = {}) => ({ accessToken: 'tok-1', expiresIn: '12h', user: { id: 'adm', name: 'Admin', email: 'a@x', phone: null, role: 'ADMIN', mustChangePassword: false, ...over } });
+  const session = (over = {}) => ({ expiresIn: '12h', user: { id: 'adm', name: 'Admin', email: 'a@x', phone: null, role: 'ADMIN', mustChangePassword: false, ...over } });
 
   await t('real client: bookings, payments, staff, schedule, password and branch-hours calls hit the documented endpoints with the bearer token', async () => {
     useAuthStore.getState().applySession(session());
@@ -121,7 +121,7 @@ try {
       'POST /auth/change-password',
       'PUT /branches/br-1/hours',
     ]);
-    assert.ok(calls.every((c) => c.headers.Authorization === 'Bearer tok-1'));
+    assert.ok(calls.every((c) => !c.headers.Authorization && c.credentials === 'include' && (c.method === 'GET' || c.headers['X-Relax-CSRF'] === '1')), 'cookie session: credentials included, CSRF header on writes, no token header');
     assert.deepEqual(calls[1].body, { status: 'CANCELLED', reason: 'سبب' });
     assert.deepEqual(calls[4].body, { reason: 'لم تصل' });
     assert.deepEqual(calls[7].body, { shifts: [{ weekday: 0, startTime: '10:00', endTime: '18:00' }] });
@@ -135,7 +135,7 @@ try {
     respond = () => ({ status: 401, body: { error: { code: 'UNAUTHENTICATED' } } });
     await assert.rejects(real.meApi.staff(), (e) => e.message.includes('انتهت الجلسة'));
     assert.equal(useAuthStore.getState().user, null);
-    assert.equal(useAuthStore.getState().accessToken, null);
+    assert.equal(useAuthStore.getState().session, false);
   });
 
   await t('login: real staff login keeps mustChangePassword; wrong role refused; demo sign-in disabled for staff and admin', async () => {
@@ -290,9 +290,9 @@ try {
   };
   await t('customer notifications (real): shown for a real customer session with unread count; hidden for other sessions', async () => {
     useAuthStore.getState().applySession(session({ id: 'cust-1', role: 'CLIENT' }));
-    assert.equal(showCustomerNotifications('CLIENT', 'tok-1'), true);
-    assert.equal(showCustomerNotifications('CLIENT', null), false, 'mock customer login has no token');
-    assert.equal(showCustomerNotifications('STAFF', 'tok-1'), false);
+    assert.equal(showCustomerNotifications('CLIENT', true), true);
+    assert.equal(showCustomerNotifications('CLIENT', false), false, 'mock customer login has no session cookie');
+    assert.equal(showCustomerNotifications('STAFF', true), false);
     const html = render(CustomerNotificationsList, customerCache);
     assert.ok(html.includes('تم تأكيد حجزك') && html.includes('تم استلام حجزك') && html.includes('تعليم الكل كمقروء'));
     assert.ok(html.includes('>1<'), 'unread badge shows 1');
@@ -354,7 +354,7 @@ try {
     const { CustomerNotificationsCard, showCustomerNotifications } = await mod('/src/components/feature/client/CustomerNotificationsCard.tsx');
     useAuthStore.getState().quickSignInAs('CLIENT');
     assert.equal(useAuthStore.getState().user?.role, 'CLIENT');
-    assert.equal(showCustomerNotifications('CLIENT', 'any-token'), false, 'never shown in mock mode');
+    assert.equal(showCustomerNotifications('CLIENT', true), false, 'never shown in mock mode');
     assert.equal(render(CustomerNotificationsCard), '');
   });
 } finally {

@@ -6,7 +6,14 @@
 
 export const USE_REAL_API = import.meta.env.VITE_USE_REAL_API === 'true';
 
-const API_BASE = String(import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1').replace(/\/+$/, '');
+/**
+ * Production builds call the API through the site's own origin (/api/v1, a Vercel rewrite), so the httpOnly session
+ * cookie is first-party. Development and tests use VITE_API_URL directly (cookie sent with credentials: 'include').
+ */
+const API_BASE = (import.meta.env.PROD && !import.meta.env.SSR
+  ? '/api/v1'
+  : String(import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api/v1')
+).replace(/\/+$/, '');
 
 const ERROR_MESSAGES_AR: Record<string, string> = {
   VALIDATION_FAILED: 'البيانات المدخلة غير صحيحة',
@@ -58,6 +65,7 @@ const ERROR_MESSAGES_AR: Record<string, string> = {
   TIME_OFF_OVERLAP: 'تتداخل هذه الفترة مع إجازة أو وقت محجوز آخر',
   STAFF_BOOKING_CONFLICT: 'لدى الأخصائية حجز قادم يتعارض مع هذا التغيير. أعيدي إسناد الحجز أو ألغيه أولاً',
   ALREADY_CANCELLED: 'تم الإلغاء مسبقاً',
+  CSRF_REQUIRED: 'تعذر التحقق من الطلب. حدّثي الصفحة وحاولي مجدداً',
   BLOCKED_PERIOD_NOT_FOUND: 'فترة الحظر غير موجودة',
   SIMULATED_READ_ONLY: 'هذه صفحة ببيانات تجريبية: لا يُحفظ أي تغيير في النظام',
   INVALID_DATE_RANGE: 'نطاق التاريخ غير صحيح',
@@ -135,18 +143,19 @@ export class ApiError extends Error {
   }
 }
 
-let getToken: () => string | null = () => null;
+let hasSession: () => boolean = () => false;
 let onUnauthenticated: () => void = () => {};
 let onPasswordChangeRequired: () => void = () => {};
 
 /** Wired by authStore (avoids a circular import). */
 export function configureHttpAuth(options: {
-  getToken: () => string | null;
+  /** A real session is believed active (the token itself is in an httpOnly cookie the page cannot read). */
+  hasSession: () => boolean;
   onUnauthenticated: () => void;
   /** P6: a 403 PASSWORD_CHANGE_REQUIRED (temporary password) sends the user to the password-change screen. */
   onPasswordChangeRequired?: () => void;
 }): void {
-  getToken = options.getToken;
+  hasSession = options.hasSession;
   onUnauthenticated = options.onUnauthenticated;
   onPasswordChangeRequired = options.onPasswordChangeRequired ?? (() => {});
 }
@@ -166,7 +175,7 @@ export const isSimulatedWriteBlocked = (method: string, path: string): boolean =
 
 export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (isSimulatedWriteBlocked(method, path)) throw new ApiError('SIMULATED_READ_ONLY', 0);
-  const token = getToken();
+  const session = hasSession();
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -174,8 +183,10 @@ export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE
       headers: {
         Accept: 'application/json',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        // CSRF: the API refuses cookie-authenticated writes without this header (a cross-site form cannot send it).
+        ...(method !== 'GET' ? { 'X-Relax-CSRF': '1' } : {}),
       },
+      credentials: 'include',
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -186,7 +197,7 @@ export async function http<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE
   if (!res.ok) {
     const error = (payload as { error?: { code?: string; details?: unknown } } | null)?.error;
     const code = error?.code ?? 'INTERNAL_ERROR';
-    if (res.status === 401 && token) onUnauthenticated();
+    if (res.status === 401 && session) onUnauthenticated();
     if (res.status === 403 && code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChangeRequired();
     throw new ApiError(code, res.status, error?.details);
   }

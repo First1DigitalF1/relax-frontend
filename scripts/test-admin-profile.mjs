@@ -17,7 +17,7 @@ globalThis.window ??= { localStorage: globalThis.localStorage, addEventListener(
 const calls = [];
 let respond = () => ({ status: 200, body: {} });
 globalThis.fetch = async (url, init = {}) => {
-  calls.push({ url: String(url), method: init.method, headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined });
+  calls.push({ url: String(url), method: init.method, headers: init.headers ?? {}, credentials: init.credentials, body: init.body ? JSON.parse(init.body) : undefined });
   const r = respond(String(url), init);
   return { ok: r.status < 400, status: r.status, json: async () => r.body };
 };
@@ -65,7 +65,7 @@ console.log('Real API mode');
   const { useAuthStore } = await mod('/src/stores/authStore.ts');
   const { ApiError } = await mod('/src/lib/http.ts');
   const { topBarFeatures } = await mod('/src/components/layout/TopBar.tsx');
-  const signIn = () => useAuthStore.getState().applySession({ accessToken: 'old-token', user: admin });
+  const signIn = () => useAuthStore.getState().applySession({ user: admin });
 
   await t('validation: backend password policy, must differ from the current one, confirmation must match', () => {
     assert.deepEqual(passwordFormState({ current: '', next: '', repeat: '' }), { nextError: undefined, repeatError: undefined, valid: false });
@@ -79,16 +79,18 @@ console.log('Real API mode');
     assert.equal(passwordFormState({ current: 'x', next: 'كلمةمرور123', repeat: 'كلمةمرور123' }).valid, true, 'Arabic letters count');
   });
 
-  await t('success: POST /auth/change-password with the current token, fresh session stored', async () => {
+  await t('success: POST /auth/change-password with the cookie session (CSRF header, no token in the page), session kept', async () => {
     signIn();
-    respond = () => ({ status: 200, body: { accessToken: 'new-token', user: admin } });
+    respond = () => ({ status: 200, body: { expiresIn: '12h', user: admin } });
     await changeAdminPassword({ current: 'Old-pass-1', next: STRONG, repeat: STRONG });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].method, 'POST');
     assert.equal(calls[0].url, `${API}/auth/change-password`);
     assert.deepEqual(calls[0].body, { currentPassword: 'Old-pass-1', newPassword: STRONG }, 'confirmation is not sent');
-    assert.match(JSON.stringify(calls[0].headers), /Bearer old-token/);
-    assert.equal(useAuthStore.getState().accessToken, 'new-token');
+    assert.equal(calls[0].headers['X-Relax-CSRF'], '1');
+    assert.equal(calls[0].credentials, 'include');
+    assert.ok(!JSON.stringify(calls[0].headers).includes('Bearer'), 'no token header from the page');
+    assert.equal(useAuthStore.getState().session, true);
     assert.equal(useAuthStore.getState().user.name, 'مديرة حقيقية');
   });
 
@@ -97,7 +99,7 @@ console.log('Real API mode');
       signIn();
       respond = () => ({ status, body: { error: { code } } });
       await assert.rejects(changeAdminPassword({ current: 'wrong-pass-1', next: STRONG, repeat: STRONG }), (e) => e instanceof ApiError && re.test(e.message), code);
-      assert.equal(useAuthStore.getState().accessToken, 'old-token', `${code}: token kept`);
+      assert.equal(useAuthStore.getState().session, true, `${code}: session kept`);
     }
   });
 

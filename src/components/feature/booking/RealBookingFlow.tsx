@@ -103,8 +103,8 @@ export function RealBookingFlow() {
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const user = useAuthStore((s) => s.user);
-  const token = useAuthStore((s) => s.accessToken);
-  const signedIn = user?.role === 'CLIENT' && Boolean(token);
+  const session = useAuthStore((s) => s.session);
+  const signedIn = user?.role === 'CLIENT' && session;
   const cartItems = useCartStore((s) => s.items);
   const servicesQuery = usePublicServices();
   const { data: cities } = useCities();

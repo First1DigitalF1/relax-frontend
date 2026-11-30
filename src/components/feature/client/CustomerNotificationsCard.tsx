@@ -15,18 +15,18 @@ const fmt = (iso: string) =>
 
 /**
  * P7: the signed-in customer's booking and payment notifications (GET /me/customer-notifications).
- * Renders only with the real API and a real customer session (token); mock mode and mock logins show nothing.
+ * Renders only with the real API and a real customer session (cookie); mock mode and mock logins show nothing.
  */
 export function CustomerNotificationsCard() {
   const user = useAuthStore((s) => s.user);
-  const token = useAuthStore((s) => s.accessToken);
-  if (!showCustomerNotifications(user?.role, token)) return null;
+  const session = useAuthStore((s) => s.session);
+  if (!showCustomerNotifications(user?.role, session)) return null;
   return <CustomerNotificationsList />;
 }
 
-/** Real API + a real customer session (token) only. */
-export function showCustomerNotifications(role: string | undefined, token: string | null): boolean {
-  return USE_REAL_API && role === 'CLIENT' && Boolean(token);
+/** Real API + a real customer session (cookie) only. */
+export function showCustomerNotifications(role: string | undefined, session: boolean): boolean {
+  return USE_REAL_API && role === 'CLIENT' && session;
 }
 
 export function CustomerNotificationsList() {

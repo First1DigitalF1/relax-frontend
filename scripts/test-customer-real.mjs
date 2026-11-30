@@ -16,7 +16,7 @@ globalThis.window ??= { localStorage: globalThis.localStorage, addEventListener(
 const calls = [];
 let respond = () => ({ status: 200, body: {} });
 globalThis.fetch = async (url, init = {}) => {
-  calls.push({ url: String(url).replace('http://api.test/api/v1', ''), method: init.method, headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined });
+  calls.push({ url: String(url).replace('http://api.test/api/v1', ''), method: init.method, headers: init.headers ?? {}, credentials: init.credentials, body: init.body ? JSON.parse(init.body) : undefined });
   const r = respond(String(url), init);
   return { ok: r.status < 400, status: r.status, json: async () => r.body };
 };
@@ -91,9 +91,10 @@ try {
     assert.equal(blocked.ok, false);
     assert.equal(blocked.error, new ApiError('AUTH_EMAIL_NOT_VERIFIED', 403).message);
     assert.match(blocked.error, /تأكيد بريدك/);
-    respond = () => ({ status: 200, body: { accessToken: 'cust-tok', expiresIn: '12h', user: { id: 'cust-1', name: 'سارة', email: 'sara@example.com', phone: null, role: 'CLIENT', mustChangePassword: false } } });
+    respond = () => ({ status: 200, body: { expiresIn: '12h', user: { id: 'cust-1', name: 'سارة', email: 'sara@example.com', phone: null, role: 'CLIENT', mustChangePassword: false } } });
     assert.deepEqual(await useAuthStore.getState().loginWithEmailRemote('sara@example.com', 'pw', 'CLIENT'), { ok: true });
-    assert.equal(useAuthStore.getState().accessToken, 'cust-tok');
+    assert.equal(useAuthStore.getState().session, true);
+    assert.ok(!JSON.stringify(useAuthStore.getState()).includes('tok'), 'no token kept in the page state');
   });
 
   await t('routes: customer area is CLIENT-only; register / verify-email / reset-password pages exist; post-login redirect is same-site only', () => {
@@ -135,7 +136,7 @@ try {
       'POST /bookings', 'POST /me/bookings/bk-1/cancel', 'GET /me/bookings',
     ]);
     assert.deepEqual(calls[2].body, { serviceId: 'srv-1', branchId: 'br-1', date: '2026-12-01', startTime: '10:00', addonIds: ['a1'] });
-    assert.ok(calls.every((c) => c.headers.Authorization === 'Bearer cust-tok'));
+    assert.ok(calls.every((c) => !c.headers.Authorization && c.credentials === 'include' && (c.method === 'GET' || c.headers['X-Relax-CSRF'] === '1')), 'cookie session: credentials included, CSRF header on writes, no token header');
   });
 
   await t('booking page (real): real flow, starts from a cart line, asks to sign in, no local totals as final price', () => {
@@ -180,6 +181,23 @@ try {
     assert.ok(oneCity.includes('مدينة تجريبية (DEMO)') && oneCity.includes('اختاري الفرع') && !oneCity.includes('اختاري المدينة أولاً'), 'single city auto-selected; branch selectable');
   });
 
+  await t('session (slice 1): only the account and a session flag are persisted; logout clears the cookie on the server; a dead session is detected on load', async () => {
+    const { useAuthStore } = await mod('/src/stores/authStore.ts');
+    useAuthStore.getState().applySession({ user: { id: 'cust-9', name: 'هند', email: 'h@x.sa', phone: null, role: 'CLIENT', mustChangePassword: false } });
+    const saved = JSON.parse(globalThis.localStorage.getItem('lets_relax_auth_v1'));
+    assert.deepEqual(Object.keys(saved.state).sort(), ['session', 'user']);
+    assert.ok(!('accessToken' in saved.state));
+    calls.length = 0;
+    respond = () => ({ status: 401, body: { error: { code: 'UNAUTHENTICATED' } } });
+    await useAuthStore.getState().restoreSession();
+    assert.equal(useAuthStore.getState().user, null, 'expired cookie: signed out locally');
+    assert.ok(calls.some((c) => c.method === 'GET' && c.url.endsWith('/auth/me')));
+    assert.ok(calls.some((c) => c.method === 'POST' && c.url.endsWith('/auth/logout') && c.headers['X-Relax-CSRF'] === '1'), 'server cookie cleared');
+    calls.length = 0;
+    await useAuthStore.getState().restoreSession();
+    assert.equal(calls.length, 0, 'no session: no request');
+  });
+
   await t('email (real): invisible format characters stripped before submit; ASCII addresses preserved', async () => {
     const { cleanEmail } = await mod('/src/lib/email.ts');
     assert.equal(cleanEmail('‪mohamedsaber5168ali@gmail.com‬‏'), 'mohamedsaber5168ali@gmail.com');
@@ -190,7 +208,7 @@ try {
     const { useAuthStore } = await mod('/src/stores/authStore.ts');
     respond = () => ({ status: 401, body: { error: { code: 'AUTH_INVALID_CREDENTIALS' } } });
     await useAuthStore.getState().loginWithEmailRemote('‪ali@example.com‏', 'x', 'CLIENT');
-    assert.equal(calls.at(-1).body.email, 'ali@example.com', 'login sends the cleaned address');
+    assert.equal(calls.find((c) => c.url.endsWith('/auth/login')).body.email, 'ali@example.com', 'login sends the cleaned address');
   });
 
   await t('my bookings (real): booking status and payment status shown separately; server total; empty state', () => {

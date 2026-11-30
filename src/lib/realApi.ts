@@ -359,8 +359,8 @@ export const customerNotificationsApi = {
 
 // ───────────── Password change (W2) and branch hours (P3) ─────────────
 
+/** The token itself is set as an httpOnly cookie by the response; the body carries only the account. */
 export interface SessionResponse {
-  accessToken: string;
   expiresIn: string;
   user: { id: string; name: string; email: string | null; phone: string | null; role: 'ADMIN' | 'STAFF' | 'CLIENT'; mustChangePassword: boolean };
 }
