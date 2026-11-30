@@ -85,7 +85,7 @@ export function PackageDetailPage() {
         </div>
 
         <div className="pt-4 flex flex-wrap gap-3">
-          <PackageBookingUnavailable size="lg" />
+          <PackageBookingUnavailable size="lg" packageId={pkg.id} />
         </div>
       </Card>
     </div>

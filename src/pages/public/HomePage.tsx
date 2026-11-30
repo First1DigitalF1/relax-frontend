@@ -273,7 +273,7 @@ export function HomePage() {
                         </div>
                       )}
                     </div>
-                    <PackageBookingUnavailable />
+                    <PackageBookingUnavailable packageId={pkg.id} />
                   </div>
                 </Card>
               ))}

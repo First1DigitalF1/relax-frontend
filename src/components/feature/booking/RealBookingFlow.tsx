@@ -12,7 +12,7 @@ import { Input, Textarea } from '@/src/components/ui/Input';
 import { Select } from '@/src/components/ui/Select';
 import { useCities } from '@/src/hooks/useCities';
 import type { Branch, City } from '@/src/types/domain';
-import { usePublicServices } from '@/src/hooks/useServices';
+import { usePublicPackages, usePublicServices } from '@/src/hooks/useServices';
 import { useToast } from '@/src/hooks/useToast';
 import { ApiError } from '@/src/lib/http';
 import { formatPrice } from '@/src/lib/pricing';
@@ -98,6 +98,13 @@ export function CurrentOffers({ offers }: { offers: PublicOffer[] }) {
   );
 }
 
+/** Retry key for one booking intent (crypto UUID when available). */
+export function newRequestId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  return `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`.padEnd(12, '0');
+}
+
 export function RealBookingFlow() {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -111,7 +118,12 @@ export function RealBookingFlow() {
 
   // Optional start from a cart line (?line=), like the existing booking page; the customer can change everything.
   const startLine = cartItems.find((i) => i.id === params.get('line') && i.type === 'SERVICE');
-  const [serviceId, setServiceId] = useState(startLine?.itemId ?? '');
+  // Slice 2: one picker for services and packages ("srv:<id>" / "pkg:<id>"); ?package=<id> preselects a package.
+  const startPackage = params.get('package');
+  const [offerKey, setOfferKey] = useState(startPackage ? `pkg:${startPackage}` : startLine ? `srv:${startLine.itemId}` : '');
+  const serviceId = offerKey.startsWith('srv:') ? offerKey.slice(4) : '';
+  const packageId = offerKey.startsWith('pkg:') ? offerKey.slice(4) : '';
+  const packagesQuery = usePublicPackages();
   const [addonIds, setAddonIds] = useState<string[]>(startLine?.addons.map((a) => a.id) ?? []);
   const [cityId, setCityId] = useState('');
   const [branchId, setBranchId] = useState('');
@@ -126,24 +138,32 @@ export function RealBookingFlow() {
 
   const services = servicesQuery.data ?? [];
   const service = services.find((s) => s.id === serviceId);
+  const pkg = (packagesQuery.data ?? []).find((p) => p.id === packageId);
+  const offerChosen = Boolean(serviceId || packageId);
   const { cityOptions, selectedCityId, branches } = useMemo(() => bookingLocations(cities, cityId), [cities, cityId]);
   const cityName = (id: string | undefined) => (cities?.cities ?? []).find((c) => c.id === id)?.nameAr ?? '';
   const branchById = (id: string) => (cities?.branches ?? []).find((b) => b.id === id);
   const validAddonIds = addonIds.filter((id) => service?.addons.some((a) => a.id === id));
 
-  const slotsKey = { serviceId, branchId, date, addonIds: [...validAddonIds].sort() };
+  const slotsKey = packageId
+    ? { packageId, branchId, date, addonIds: [] as string[] }
+    : { serviceId, branchId, date, addonIds: [...validAddonIds].sort() };
   const slots = useQuery({
     queryKey: ['availability', slotsKey],
     queryFn: () => availabilityApi.slots(slotsKey),
-    enabled: Boolean(serviceId && branchId && date),
+    enabled: Boolean(offerChosen && branchId && date),
     retry: false,
   });
 
   const request: BookingRequest = {
-    serviceId, branchId, date, startTime,
-    ...(validAddonIds.length ? { addonIds: [...validAddonIds].sort() } : {}),
-    ...(couponCode ? { couponCode } : {}),
+    ...(packageId ? { packageId } : { serviceId }), branchId, date, startTime,
+    ...(!packageId && validAddonIds.length ? { addonIds: [...validAddonIds].sort() } : {}),
+    ...(!packageId && couponCode ? { couponCode } : {}),
   };
+  // Slice 2: one retry key per booking intent; a retry of the same details (lost response) gets the same booking.
+  const intent = JSON.stringify(request);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const requestId = useMemo(() => newRequestId(), [intent]);
   // F3: server price preview, only while a coupon is applied (the no-coupon flow is unchanged). The key holds every
   // detail that affects the price, so changing the service, add-ons, branch, date, time or code asks again.
   const offers = useQuery({ queryKey: ['public-offers'], queryFn: offersApi.list, retry: false });
@@ -152,7 +172,7 @@ export function RealBookingFlow() {
     queryKey: ['booking-quote', request],
     queryFn: () => customerBookingsApi.quote(request),
     // F4: also when offers exist, so the automatically discounted server price is shown before booking.
-    enabled: signedIn && Boolean((couponCode || hasOffers) && serviceId && branchId && date && startTime),
+    enabled: signedIn && !packageId && Boolean((couponCode || hasOffers) && serviceId && branchId && date && startTime),
     retry: false,
     staleTime: 0,
   });
@@ -169,7 +189,7 @@ export function RealBookingFlow() {
   const removeCoupon = () => { setCouponCode(''); setCouponInput(''); setCouponFormatError(''); };
 
   const create = useMutation({
-    mutationFn: () => customerBookingsApi.create({ ...request, ...(notes.trim() ? { notes: notes.trim() } : {}) }),
+    mutationFn: () => customerBookingsApi.create({ ...request, requestId, ...(notes.trim() ? { notes: notes.trim() } : {}) }),
     onSuccess: async (b) => {
       setBooked(b);
       toast.success('تم استلام حجزك');
@@ -219,10 +239,10 @@ export function RealBookingFlow() {
     );
   }
 
-  const catalogEstimate = service ? service.price + service.addons.filter((a) => validAddonIds.includes(a.id)).reduce((s, a) => s + a.price, 0) : 0;
+  const catalogEstimate = pkg ? pkg.price : service ? service.price + service.addons.filter((a) => validAddonIds.includes(a.id)).reduce((s, a) => s + a.price, 0) : 0;
   // With a coupon applied, booking waits for a successful server preview (a refused coupon must be fixed or removed).
-  const couponReady = !couponCode || quote.isSuccess;
-  const canSubmit = signedIn && Boolean(serviceId && branchId && date && startTime) && couponReady && !create.isPending;
+  const couponReady = Boolean(packageId) || !couponCode || quote.isSuccess;
+  const canSubmit = signedIn && Boolean(offerChosen && branchId && date && startTime) && couponReady && !create.isPending;
   const couponError = couponFormatError || (quote.isError ? couponRejectionMessage(quote.error) ?? errorText(quote.error) : '');
 
   return (
@@ -240,9 +260,17 @@ export function RealBookingFlow() {
         <ErrorState message={errorText(servicesQuery.error)} onRetry={() => void servicesQuery.refetch()} />
       ) : (
         <Card className="space-y-4">
-          <Select label="الخدمة" value={serviceId} placeholder="اختاري الخدمة"
-            onChange={(v) => { setServiceId(v); setAddonIds([]); setStartTime(''); }}
-            options={services.map((s) => ({ value: s.id, label: `${s.nameAr} · ${formatPrice(s.price)}` }))} />
+          <Select label="الخدمة أو الباقة" value={offerKey} placeholder="اختاري الخدمة أو الباقة"
+            onChange={(v) => { setOfferKey(v); setAddonIds([]); setStartTime(''); if (v.startsWith('pkg:')) removeCoupon(); }}
+            options={[
+              ...services.map((s) => ({ value: `srv:${s.id}`, label: `${s.nameAr} · ${formatPrice(s.price)}` })),
+              ...(packagesQuery.data ?? []).map((p) => ({ value: `pkg:${p.id}`, label: `باقة: ${p.nameAr} · ${formatPrice(p.price)}` })),
+            ]} />
+          {pkg && (
+            <p className="text-[13px] text-[#5A3F4B]">
+              زيارة واحدة تشمل: {pkg.serviceNames.join('، ')} · {pkg.durationMinutes} دقيقة. سعر الباقة مخفّض أصلاً، لذلك لا تُجمع مع رموز الخصم أو العروض.
+            </p>
+          )}
           {service && service.addons.length > 0 && (
             <div className="space-y-2">
               <div className="text-[13px] font-bold text-[#2B151F]">إضافات اختيارية</div>
@@ -264,7 +292,7 @@ export function RealBookingFlow() {
         </Card>
       )}
 
-      {serviceId && branchId && date && (
+      {offerChosen && branchId && date && (
         <Card className="space-y-3">
           <h2 className="text-[16px] font-bold text-[#2B151F]">المواعيد المتاحة</h2>
           {slots.isLoading ? <p className="text-[13px] text-[#8E717D]">جارٍ تحميل المواعيد…</p>
@@ -292,22 +320,22 @@ export function RealBookingFlow() {
         <div className="space-y-2">
           <div className="flex items-end gap-2">
             <div className="flex-1">
-              <Input label="رمز الخصم" optional dir="ltr" value={couponInput} maxLength={32} disabled={!signedIn || Boolean(couponCode)}
+              <Input label="رمز الخصم" optional dir="ltr" value={couponInput} maxLength={32} disabled={!signedIn || Boolean(couponCode) || Boolean(packageId)}
                 placeholder={signedIn ? 'مثال: WELCOME10' : 'سجّلي الدخول لاستخدام رمز الخصم'}
                 onChange={(e) => { setCouponInput(e.target.value); setCouponFormatError(''); }} />
             </div>
             {couponCode
               ? <Button variant="secondary" onClick={removeCoupon}>إزالة</Button>
-              : <Button variant="secondary" disabled={!signedIn || !couponInput.trim()} onClick={applyCoupon}>تطبيق</Button>}
+              : <Button variant="secondary" disabled={!signedIn || !couponInput.trim() || Boolean(packageId)} onClick={applyCoupon}>تطبيق</Button>}
           </div>
           {couponError && <p role="alert" className="text-[13px] text-[#B4232C]">{couponError}</p>}
           {couponCode && !startTime && !couponError && <p className="text-[13px] text-[#8E717D]">اختاري الموعد لعرض السعر بعد الخصم.</p>}
           {quote.isFetching && <p className="text-[13px] text-[#8E717D]">جارٍ حساب السعر…</p>}
           {quote.isSuccess && !quote.isFetching && <CouponQuoteSummary pricing={quote.data.pricing} code={couponCode} />}
         </div>
-        {service && (
+        {(service || pkg) && (
           <p className="text-[13px] text-[#5A3F4B]">
-            سعر الخدمة والإضافات حسب الكتالوج: <strong>{formatPrice(catalogEstimate)}</strong>. يُحسب الإجمالي النهائي (رسوم التوصيل والضريبة) على الخادم عند تأكيد الحجز.
+            {pkg ? 'سعر الباقة' : 'سعر الخدمة والإضافات'} حسب الكتالوج: <strong>{formatPrice(catalogEstimate)}</strong>. يُحسب الإجمالي النهائي (رسوم التوصيل والضريبة) على الخادم عند تأكيد الحجز.
           </p>
         )}
         <Button variant="primary" size="lg" fullWidth disabled={!canSubmit} loading={create.isPending} onClick={() => create.mutate()}>تأكيد الحجز</Button>

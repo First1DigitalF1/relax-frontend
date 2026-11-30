@@ -76,7 +76,7 @@ export function PackagesPage() {
                   <Button variant="secondary" size="sm" fullWidth onClick={() => navigate(`/packages/${pkg.slug}`)}>
                     التفاصيل
                   </Button>
-                  <PackageBookingUnavailable fullWidth />
+                  <PackageBookingUnavailable fullWidth packageId={pkg.id} />
                 </div>
               </div>
             </Card>

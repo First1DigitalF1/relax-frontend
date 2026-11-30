@@ -297,10 +297,11 @@ export interface AvailabilityResponse {
 }
 
 export const availabilityApi = {
-  slots: (q: { serviceId: string; branchId: string; date: string; addonIds: string[] }) =>
+  /** Exactly one of serviceId / packageId (slice 2: a package is one visit with its own duration, no add-ons). */
+  slots: (q: { serviceId?: string; packageId?: string; branchId: string; date: string; addonIds: string[] }) =>
     http<AvailabilityResponse>(
       'GET',
-      `/availability/slots${qs({ serviceId: q.serviceId, branchId: q.branchId, date: q.date, addonIds: q.addonIds.length ? q.addonIds.join(',') : undefined })}`
+      `/availability/slots${qs({ serviceId: q.serviceId, packageId: q.packageId, branchId: q.branchId, date: q.date, addonIds: q.addonIds.length ? q.addonIds.join(',') : undefined })}`
     ),
 };
 
@@ -308,7 +309,12 @@ export const availabilityApi = {
 export type CustomerBooking = Omit<RealBooking, 'customerId' | 'staffId' | 'cancelledByUserId' | 'cancellationReason' | 'customer'>;
 
 export interface BookingRequest {
-  serviceId: string;
+  /** Exactly one of serviceId / packageId. */
+  serviceId?: string;
+  /** Slice 2: book a package (its own price; no add-ons, coupons or automatic discounts). */
+  packageId?: string;
+  /** Slice 2: retry key; sending the same key again returns the same booking. */
+  requestId?: string;
   branchId: string;
   date: string;
   startTime: string;

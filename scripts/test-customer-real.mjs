@@ -181,6 +181,26 @@ try {
     assert.ok(oneCity.includes('مدينة تجريبية (DEMO)') && oneCity.includes('اختاري الفرع') && !oneCity.includes('اختاري المدينة أولاً'), 'single city auto-selected; branch selectable');
   });
 
+  await t('packages (slice 2): real mode links each package to the booking page; slots and bookings send packageId; retry key format', async () => {
+    const { PackageBookingUnavailable, packageBookingPath } = await mod('/src/components/feature/packages/PackageBookingUnavailable.tsx');
+    const html = render(PackageBookingUnavailable, { props: { packageId: 'pkg 1' } });
+    assert.ok(html.includes('احجزي الباقة') && html.includes('href="/booking?package=pkg%201"'));
+    assert.ok(!html.includes('قريب'), 'no "coming soon" in real mode');
+    assert.equal(packageBookingPath('p'), '/booking?package=p');
+    const { availabilityApi, customerBookingsApi } = await mod('/src/lib/realApi.ts');
+    calls.length = 0;
+    respond = () => ({ status: 200, body: { slots: [] } });
+    await availabilityApi.slots({ packageId: 'pkg-1', branchId: 'br-1', date: '2026-12-01', addonIds: [] });
+    assert.equal(calls[0].url, '/availability/slots?packageId=pkg-1&branchId=br-1&date=2026-12-01');
+    respond = () => ({ status: 201, body: {} });
+    await customerBookingsApi.create({ packageId: 'pkg-1', branchId: 'br-1', date: '2026-12-01', startTime: '10:00', requestId: 'abc-12345678' });
+    assert.deepEqual(calls[1].body, { packageId: 'pkg-1', branchId: 'br-1', date: '2026-12-01', startTime: '10:00', requestId: 'abc-12345678' });
+    const { newRequestId } = await mod('/src/components/feature/booking/RealBookingFlow.tsx');
+    const a = newRequestId(), b = newRequestId();
+    assert.match(a, /^[A-Za-z0-9-]{8,64}$/, 'accepted by the API');
+    assert.notEqual(a, b);
+  });
+
   await t('session (slice 1): only the account and a session flag are persisted; logout clears the cookie on the server; a dead session is detected on load', async () => {
     const { useAuthStore } = await mod('/src/stores/authStore.ts');
     useAuthStore.getState().applySession({ user: { id: 'cust-9', name: 'هند', email: 'h@x.sa', phone: null, role: 'CLIENT', mustChangePassword: false } });

@@ -117,14 +117,13 @@ try {
     assert.deepEqual(usesAddPackage, ['src/stores/cartStore.ts'], 'only the store defines it; nothing calls it');
   });
 
-  await t('mode-independent: the S4 component and package pages do not branch on real-API mode', () => {
-    for (const f of [
-      'src/components/feature/packages/PackageBookingUnavailable.tsx',
-      'src/pages/public/PackagesPage.tsx',
-      'src/pages/public/PackageDetailPage.tsx',
-    ]) {
+  await t('package pages branch only through the S4 component (slice 2: real mode books packages, mock stays "قريباً")', () => {
+    for (const f of ['src/pages/public/PackagesPage.tsx', 'src/pages/public/PackageDetailPage.tsx']) {
       assert.ok(!/USE_REAL_API|ORDER_CREATION_AVAILABLE/.test(src(f)), f);
+      assert.ok(src(f).includes('packageId={pkg.id}'), `${f} passes the package id`);
     }
+    const c = src('src/components/feature/packages/PackageBookingUnavailable.tsx');
+    assert.ok(c.includes('USE_REAL_API && packageId') && c.includes('/booking?package='));
   });
 
   // ── Cart preservation ──
